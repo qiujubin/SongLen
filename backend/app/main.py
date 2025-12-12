@@ -27,8 +27,8 @@ if not os.path.exists(STATIC_DIR):
     os.makedirs(STATIC_DIR)
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
-def save_upload_file(upload_file: UploadFile, sub_dir: str) -> Optional[str]:
-    if not upload_file:
+def save_upload_file(upload_file: Optional[UploadFile], sub_dir: str) -> Optional[str]:
+    if not upload_file or not upload_file.filename:
         return None
     
     # Create sub_dir if not exists
@@ -81,7 +81,7 @@ def delete_playlist(id: int, db: Session = Depends(database.get_db)):
         # Let's create one if not exists for safety, or just fail.
         # Better to fail and ask user to create one, or just create a fallback.
         # Let's create a fallback.
-        default_playlist = models.Playlist(name="Default", is_default=True)
+        default_playlist = models.Playlist(name="默认歌单", is_default=True)
         db.add(default_playlist)
         db.commit()
         db.refresh(default_playlist)
@@ -110,6 +110,8 @@ def create_score(
     composer: Optional[str] = Form(None),
     lyricist: Optional[str] = Form(None),
     transcriber: Optional[str] = Form(None),
+    sheet_type: str = Form("file"),
+    sheet_text: Optional[str] = Form(None),
     cover_file: Optional[UploadFile] = File(None),
     sheet_file: Optional[UploadFile] = File(None),
     audio_backing_file: Optional[UploadFile] = File(None),
@@ -132,6 +134,8 @@ def create_score(
         composer=composer,
         lyricist=lyricist,
         transcriber=transcriber,
+        sheet_type=sheet_type,
+        sheet_text=sheet_text,
         cover_path=cover_path,
         sheet_path=sheet_path,
         audio_backing_path=audio_backing_path,
@@ -160,6 +164,8 @@ def update_score(
     composer: Optional[str] = Form(None),
     lyricist: Optional[str] = Form(None),
     transcriber: Optional[str] = Form(None),
+    sheet_type: Optional[str] = Form(None),
+    sheet_text: Optional[str] = Form(None),
     cover_file: Optional[UploadFile] = File(None),
     sheet_file: Optional[UploadFile] = File(None),
     audio_backing_file: Optional[UploadFile] = File(None),
@@ -178,12 +184,28 @@ def update_score(
     if composer: score.composer = composer
     if lyricist: score.lyricist = lyricist
     if transcriber: score.transcriber = transcriber
+    if sheet_type: score.sheet_type = sheet_type
+    if sheet_text is not None: score.sheet_text = sheet_text # Allow empty string
     
     if cover_file: score.cover_path = save_upload_file(cover_file, "covers")
     if sheet_file: score.sheet_path = save_upload_file(sheet_file, "sheets")
     if audio_backing_file: score.audio_backing_path = save_upload_file(audio_backing_file, "audios")
     if audio_instrument_file: score.audio_instrument_path = save_upload_file(audio_instrument_file, "audios")
     if audio_original_file: score.audio_original_path = save_upload_file(audio_original_file, "audios")
+    
+    db.commit()
+    db.refresh(score)
+    return score
+
+@app.put("/scores/{id}/sync", response_model=schemas.Score)
+def update_score_sync(id: int, sync_data: schemas.ScoreSyncUpdate, db: Session = Depends(database.get_db)):
+    score = db.query(models.Score).filter(models.Score.id == id).first()
+    if not score:
+        raise HTTPException(status_code=404, detail="Score not found")
+    
+    if sync_data.sync_original is not None: score.sync_original = sync_data.sync_original
+    if sync_data.sync_backing is not None: score.sync_backing = sync_data.sync_backing
+    if sync_data.sync_instrument is not None: score.sync_instrument = sync_data.sync_instrument
     
     db.commit()
     db.refresh(score)

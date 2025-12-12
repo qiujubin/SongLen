@@ -2,83 +2,165 @@
   <div class="detail-page" v-loading="loading">
     <div v-if="score" class="score-container">
       <div class="header">
-        <h1>{{ score.title }}</h1>
-        <el-button @click="$router.push(`/score/edit/${score.id}`)">Edit</el-button>
+        <h1 class="score-title">{{ score.title }}</h1>
+        <el-button type="primary" plain @click="$router.push(`/score/edit/${score.id}`)">
+           <el-icon><Edit /></el-icon> 编辑简谱
+        </el-button>
       </div>
 
       <div class="main-layout">
         <!-- Left: Sheet Music -->
-        <div class="sheet-section">
+        <div class="sheet-section card-shadow">
            <div class="sheet-viewer">
+               <div v-if="score.sheet_type === 'text'" class="sheet-text-content markdown-body">
+                   <div 
+                       v-for="(line, index) in sheetLines" 
+                       :key="index"
+                       class="sheet-line"
+                       :class="{ 
+                           'active': index === playingLineIndex, 
+                           'binding-active': isBindingMode && index === bindingCurrentIndex 
+                       }"
+                       @click="onLineClick(index)"
+                       v-html="renderLine(line)"
+                   ></div>
+               </div>
                <el-image 
-                 v-if="score.sheet_path" 
+                 v-else-if="score.sheet_path" 
                  :src="getImageUrl(score.sheet_path)" 
                  :preview-src-list="[getImageUrl(score.sheet_path)]"
                  fit="contain"
                  class="sheet-img"
                />
-               <el-empty v-else description="No sheet music uploaded" />
+               <el-empty v-else description="暂无乐谱内容" />
            </div>
         </div>
 
         <!-- Right: Info & Player -->
         <div class="info-section">
-            <el-card class="info-card">
+            <el-card class="info-card card-shadow" :body-style="{ padding: '20px' }">
                 <template #header>
                     <div class="card-header">
-                        <span>Information</span>
+                        <span><el-icon><InfoFilled /></el-icon> 基本信息</span>
                     </div>
                 </template>
-                <p><strong>Singer:</strong> {{ score.singer || '-' }}</p>
-                <p><strong>Composer:</strong> {{ score.composer || '-' }}</p>
-                <p><strong>Lyricist:</strong> {{ score.lyricist || '-' }}</p>
-                <p><strong>Notes:</strong></p>
-                <div class="notes">{{ score.notes || 'No notes' }}</div>
+                <div class="info-grid">
+                    <div class="info-item">
+                        <span class="label">歌手:</span>
+                        <span class="value">{{ score.singer || '-' }}</span>
+                    </div>
+                    <div class="info-item">
+                        <span class="label">作曲:</span>
+                        <span class="value">{{ score.composer || '-' }}</span>
+                    </div>
+                    <div class="info-item">
+                        <span class="label">作词:</span>
+                        <span class="value">{{ score.lyricist || '-' }}</span>
+                    </div>
+                </div>
+                
+                <div class="notes-section" v-if="score.notes">
+                    <div class="label">备注/心得:</div>
+                    <div class="notes-content">{{ score.notes }}</div>
+                </div>
             </el-card>
 
-            <el-card class="player-card">
+            <el-card class="player-card card-shadow" :body-style="{ padding: '20px' }">
                 <template #header>
                     <div class="card-header">
-                        <span>Player</span>
+                        <span><el-icon><Headset /></el-icon> 练习播放器</span>
+                        <el-button 
+                            v-if="score.sheet_type === 'text'" 
+                            type="primary" 
+                            size="small" 
+                            :plain="!isBindingMode"
+                            style="margin-left: auto;"
+                            @click="toggleBindingMode"
+                        >
+                            {{ isBindingMode ? '退出绑定' : '绑定模式' }}
+                        </el-button>
                     </div>
                 </template>
                 
                 <div class="track-selector">
-                    <el-radio-group v-model="currentTrackType" size="small">
-                        <el-radio-button label="original" :disabled="!score.audio_original_path">Original</el-radio-button>
-                        <el-radio-button label="backing" :disabled="!score.audio_backing_path">Backing</el-radio-button>
-                        <el-radio-button label="instrument" :disabled="!score.audio_instrument_path">Instrument</el-radio-button>
+                    <el-radio-group v-model="currentTrackType" size="default">
+                        <el-radio-button label="original" :disabled="!score.audio_original_path">原曲</el-radio-button>
+                        <el-radio-button label="backing" :disabled="!score.audio_backing_path">伴奏</el-radio-button>
+                        <el-radio-button label="instrument" :disabled="!score.audio_instrument_path">示范</el-radio-button>
                     </el-radio-group>
                 </div>
 
-                <audio 
-                    ref="audioRef" 
-                    :src="currentAudioUrl" 
-                    controls 
-                    class="audio-element"
-                    @timeupdate="checkLoop"
-                    @loadedmetadata="onAudioLoaded"
-                ></audio>
+                <div class="audio-wrapper">
+                    <audio 
+                        ref="audioRef" 
+                        :src="currentAudioUrl" 
+                        controls 
+                        class="audio-element"
+                        @timeupdate="checkLoop"
+                        @loadedmetadata="onAudioLoaded"
+                    ></audio>
+                </div>
 
                 <div class="playback-controls">
-                    <div class="control-group">
-                        <span>Speed:</span>
-                        <el-select v-model="playbackRate" size="small" style="width: 80px" @change="updateRate">
-                            <el-option label="0.5x" :value="0.5" />
+                    <div class="control-row">
+                        <span class="control-label">倍速播放:</span>
+                        <el-select v-model="playbackRate" size="small" style="width: 100px" @change="updateRate">
+                            <el-option label="0.5x (慢)" :value="0.5" />
                             <el-option label="0.75x" :value="0.75" />
-                            <el-option label="1.0x" :value="1.0" />
+                            <el-option label="1.0x (正常)" :value="1.0" />
                             <el-option label="1.25x" :value="1.25" />
-                            <el-option label="1.5x" :value="1.5" />
+                            <el-option label="1.5x (快)" :value="1.5" />
                         </el-select>
                     </div>
                     
-                    <div class="control-group">
-                        <el-button size="small" @click="setLoopPoint('A')" :type="loopA !== null ? 'primary' : ''">Set A</el-button>
-                        <el-button size="small" @click="setLoopPoint('B')" :type="loopB !== null ? 'primary' : ''">Set B</el-button>
-                        <el-button size="small" @click="clearLoop">Clear Loop</el-button>
+                    <div class="control-row loop-controls">
+                        <el-button-group>
+                            <el-button size="small" @click="setLoopPoint('A')" :type="loopA !== null ? 'primary' : ''">设定 A点</el-button>
+                            <el-button size="small" @click="setLoopPoint('B')" :type="loopB !== null ? 'primary' : ''">设定 B点</el-button>
+                        </el-button-group>
+                        <el-button size="small" @click="clearLoop" :disabled="loopA === null && loopB === null">清除循环</el-button>
                     </div>
+                    
                     <div v-if="loopA !== null || loopB !== null" class="loop-status">
-                        Loop: {{ formatTime(loopA) }} - {{ formatTime(loopB) }}
+                        <el-tag size="small" effect="plain">
+                            循环区间: {{ formatTime(loopA) }} - {{ formatTime(loopB) }}
+                        </el-tag>
+                    </div>
+                </div>
+
+                <div v-if="isBindingMode" class="binding-controls">
+                    <div class="binding-header">绑定控制</div>
+                    <div class="binding-info">
+                        当前行: {{ bindingCurrentIndex + 1 }} / {{ sheetLines.length }}
+                    </div>
+                    <div class="binding-actions">
+                        <el-button-group style="display: flex; width: 100%;">
+                            <el-button type="primary" style="flex: 1;" @click="recordStartTime">
+                                <el-icon style="margin-right: 4px"><Timer /></el-icon> 始
+                            </el-button>
+                            <el-button type="primary" style="flex: 1;" @click="recordEndTime">
+                                <el-icon style="margin-right: 4px"><Check /></el-icon> 终 (下一个)
+                            </el-button>
+                        </el-button-group>
+                    </div>
+                    <div class="binding-fine-tune" v-if="syncData[bindingCurrentIndex]">
+                        <div class="tune-row">
+                            <span>开始: {{ formatTime(syncData[bindingCurrentIndex].start) }}</span>
+                            <el-button-group size="small">
+                                <el-button @click="adjustTime('start', -0.1)">-</el-button>
+                                <el-button @click="adjustTime('start', 0.1)">+</el-button>
+                            </el-button-group>
+                        </div>
+                        <div class="tune-row">
+                            <span>结束: {{ formatTime(syncData[bindingCurrentIndex].end) }}</span>
+                            <el-button-group size="small">
+                                <el-button @click="adjustTime('end', -0.1)">-</el-button>
+                                <el-button @click="adjustTime('end', 0.1)">+</el-button>
+                            </el-button-group>
+                        </div>
+                    </div>
+                    <div class="binding-save">
+                        <el-button type="success" style="width: 100%" @click="saveSyncData">保存同步信息</el-button>
                     </div>
                 </div>
             </el-card>
@@ -89,9 +171,12 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, watch } from 'vue'
+import { ref, computed, onMounted, watch, nextTick } from 'vue'
 import { useRoute } from 'vue-router'
 import api from '../api'
+import { Edit, InfoFilled, Headset, Timer, VideoPlay, VideoPause, Check, Close } from '@element-plus/icons-vue'
+import { marked } from 'marked'
+import { ElMessage } from 'element-plus'
 
 const route = useRoute()
 const score = ref(null)
@@ -104,6 +189,12 @@ const playbackRate = ref(1.0)
 const loopA = ref(null)
 const loopB = ref(null)
 
+// Practice Mode State
+const isBindingMode = ref(false)
+const bindingCurrentIndex = ref(0)
+const playingLineIndex = ref(-1)
+const syncData = ref([]) // Array of { start: null, end: null }
+
 const getImageUrl = (path) => path ? `http://localhost:8000/static/${path}` : ''
 
 const currentAudioUrl = computed(() => {
@@ -113,6 +204,35 @@ const currentAudioUrl = computed(() => {
     if (currentTrackType.value === 'instrument') return getImageUrl(score.value.audio_instrument_path)
     return ''
 })
+
+const sheetLines = computed(() => {
+    if (!score.value || score.value.sheet_type !== 'text' || !score.value.sheet_text) return []
+    // Split by newline
+    return score.value.sheet_text.split('\n')
+})
+
+const renderLine = (text) => {
+    if (!text || text.trim() === '') return '&nbsp;'
+    return marked.parse(text)
+}
+
+const loadSyncData = () => {
+    if (!score.value) return
+    
+    let rawData = []
+    if (currentTrackType.value === 'original') rawData = score.value.sync_original
+    else if (currentTrackType.value === 'backing') rawData = score.value.sync_backing
+    else if (currentTrackType.value === 'instrument') rawData = score.value.sync_instrument
+    
+    // Initialize syncData to match sheetLines length
+    const lines = sheetLines.value
+    syncData.value = lines.map((_, index) => {
+        if (rawData && rawData[index]) {
+            return { ...rawData[index] }
+        }
+        return { start: null, end: null }
+    })
+}
 
 const fetchScore = async () => {
     loading.value = true
@@ -125,12 +245,93 @@ const fetchScore = async () => {
         else if (score.value.audio_backing_path) currentTrackType.value = 'backing'
         else if (score.value.audio_instrument_path) currentTrackType.value = 'instrument'
         
+        loadSyncData()
+        
         // Register view
         api.post(`/scores/${route.params.id}/view`)
     } catch (error) {
         console.error(error)
     } finally {
         loading.value = false
+    }
+}
+
+// Binding Logic
+const toggleBindingMode = () => {
+    isBindingMode.value = !isBindingMode.value
+    if (isBindingMode.value) {
+        // Reset or prepare binding
+        if (bindingCurrentIndex.value >= sheetLines.value.length) {
+            bindingCurrentIndex.value = 0
+        }
+    }
+}
+
+const recordStartTime = () => {
+    if (!audioRef.value) return
+    const currentTime = audioRef.value.currentTime
+    if (bindingCurrentIndex.value < syncData.value.length) {
+        syncData.value[bindingCurrentIndex.value].start = currentTime
+        // If end time is before start time (invalid), clear it
+        if (syncData.value[bindingCurrentIndex.value].end !== null && syncData.value[bindingCurrentIndex.value].end < currentTime) {
+            syncData.value[bindingCurrentIndex.value].end = null
+        }
+    }
+}
+
+const recordEndTime = () => {
+    if (!audioRef.value) return
+    const currentTime = audioRef.value.currentTime
+    if (bindingCurrentIndex.value < syncData.value.length) {
+        syncData.value[bindingCurrentIndex.value].end = currentTime
+        // Move to next line
+        if (bindingCurrentIndex.value < sheetLines.value.length - 1) {
+            bindingCurrentIndex.value++
+            // Auto-scroll to next line if needed?
+        }
+    }
+}
+
+const adjustTime = (type, delta) => {
+    const idx = bindingCurrentIndex.value
+    if (idx >= syncData.value.length) return
+    
+    if (type === 'start' && syncData.value[idx].start !== null) {
+        syncData.value[idx].start = Math.max(0, syncData.value[idx].start + delta)
+    } else if (type === 'end' && syncData.value[idx].end !== null) {
+        syncData.value[idx].end = Math.max(0, syncData.value[idx].end + delta)
+    }
+}
+
+const saveSyncData = async () => {
+    try {
+        const payload = {}
+        if (currentTrackType.value === 'original') payload.sync_original = syncData.value
+        else if (currentTrackType.value === 'backing') payload.sync_backing = syncData.value
+        else if (currentTrackType.value === 'instrument') payload.sync_instrument = syncData.value
+        
+        await api.put(`/scores/${score.value.id}/sync`, payload)
+        
+        // Update local score data
+        if (currentTrackType.value === 'original') score.value.sync_original = syncData.value
+        else if (currentTrackType.value === 'backing') score.value.sync_backing = syncData.value
+        else if (currentTrackType.value === 'instrument') score.value.sync_instrument = syncData.value
+        
+        ElMessage.success('同步数据已保存')
+        isBindingMode.value = false
+    } catch (error) {
+        console.error(error)
+        ElMessage.error('保存失败')
+    }
+}
+
+const onLineClick = (index) => {
+    if (isBindingMode.value) {
+        bindingCurrentIndex.value = index
+        // Optional: seek audio to start time of this line if it exists
+        if (syncData.value[index].start !== null && audioRef.value) {
+            audioRef.value.currentTime = syncData.value[index].start
+        }
     }
 }
 
@@ -165,6 +366,21 @@ const checkLoop = () => {
             audioRef.value.currentTime = loopA.value
         }
     }
+    updatePlayingLine()
+}
+
+const updatePlayingLine = () => {
+    if (!audioRef.value || !syncData.value.length) return
+    const currentTime = audioRef.value.currentTime
+    
+    const index = syncData.value.findIndex(item => {
+        if (item.start !== null && item.end !== null) {
+            return currentTime >= item.start && currentTime <= item.end
+        }
+        return false
+    })
+    
+    playingLineIndex.value = index
 }
 
 const formatTime = (seconds) => {
@@ -175,10 +391,11 @@ const formatTime = (seconds) => {
 }
 
 watch(currentTrackType, () => {
-    // Maintain playback position when switching tracks?
-    // Usually desired for practice.
+    // Maintain playback position when switching tracks
     const currentTime = audioRef.value ? audioRef.value.currentTime : 0
     const wasPlaying = audioRef.value ? !audioRef.value.paused : false
+    
+    loadSyncData()
     
     // Wait for DOM update
     setTimeout(() => {
@@ -205,29 +422,44 @@ onMounted(() => {
     height: 100%;
     display: flex;
     flex-direction: column;
-    padding: 20px;
+    padding: 20px 40px;
     box-sizing: border-box;
+    max-width: 1600px;
+    margin: 0 auto;
+    width: 100%;
 }
 .header {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    margin-bottom: 20px;
+    margin-bottom: 25px;
+    border-bottom: 1px solid #eee;
+    padding-bottom: 15px;
+}
+.score-title {
+    font-size: 24px;
+    margin: 0;
+    color: #303133;
 }
 .main-layout {
     display: flex;
     flex: 1;
-    gap: 20px;
+    gap: 30px;
     min-height: 0; /* Important for flex scrolling */
+}
+.card-shadow {
+    box-shadow: 0 4px 12px rgba(0,0,0,0.05);
+    border: 1px solid #ebeef5;
+    border-radius: 8px;
+    background: #fff;
 }
 .sheet-section {
     flex: 2;
-    background: #f5f7fa;
-    border-radius: 4px;
     overflow: auto;
     display: flex;
     justify-content: center;
-    padding: 20px;
+    padding: 30px;
+    background: #fdfdfd;
 }
 .sheet-viewer {
     width: 100%;
@@ -236,44 +468,213 @@ onMounted(() => {
 .sheet-img {
     width: 100%;
     display: block;
+    border-radius: 4px;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.1);
 }
 .info-section {
     flex: 1;
     display: flex;
     flex-direction: column;
     gap: 20px;
+    min-width: 350px;
     overflow-y: auto;
 }
 .info-card, .player-card {
-    margin-bottom: 0;
+    border: none;
 }
-.audio-element {
-    width: 100%;
-    margin-top: 10px;
+.card-header {
+    font-weight: bold;
+    font-size: 16px;
+    color: #303133;
+    display: flex;
+    align-items: center;
+    gap: 8px;
 }
+.info-grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 15px;
+    margin-bottom: 25px;
+}
+.info-item {
+    display: flex;
+    align-items: center;
+}
+.label {
+    width: 50px;
+    color: #909399;
+    margin-right: 10px;
+}
+.value {
+    color: #303133;
+    font-weight: 500;
+}
+.notes-section {
+    border-top: 1px solid #f5f7fa;
+    padding-top: 15px;
+}
+.notes-section .label {
+    width: auto;
+    margin-bottom: 8px;
+}
+.notes-content {
+    color: #606266;
+    line-height: 1.6;
+    font-size: 14px;
+    white-space: pre-wrap;
+}
+
+/* Audio Player Styles */
 .track-selector {
-    margin-bottom: 10px;
+    display: flex;
+    justify-content: center;
+    margin-bottom: 20px;
+}
+.audio-wrapper {
+    margin-bottom: 25px;
     display: flex;
     justify-content: center;
 }
+.audio-element {
+    width: 100%;
+    outline: none;
+}
 .playback-controls {
-    margin-top: 15px;
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 15px;
+    background: #f8f9fa;
+    padding: 15px;
+    border-radius: 8px;
 }
-.control-group {
+.control-row {
     display: flex;
     align-items: center;
-    gap: 10px;
+    justify-content: space-between;
+}
+.control-label {
+    font-size: 14px;
+    color: #606266;
+}
+.loop-controls {
+    justify-content: space-between;
 }
 .loop-status {
-    font-size: 12px;
+    display: flex;
+    justify-content: center;
+    margin-top: 5px;
+}
+
+/* Sheet Text Styles */
+.sheet-text-content {
+    font-size: 16px;
+    line-height: 1.8;
+    color: #333;
+    padding: 40px;
+    background: #fff;
+    border-radius: 4px;
+    box-shadow: 0 2px 12px rgba(0,0,0,0.05);
+    width: 100%;
+    box-sizing: border-box;
+}
+.sheet-text-content :deep(h1), 
+.sheet-text-content :deep(h2), 
+.sheet-text-content :deep(h3) {
+    margin-top: 1.5em;
+    margin-bottom: 0.8em;
+    color: #303133;
+    font-weight: 600;
+}
+.sheet-text-content :deep(p) {
+    margin-bottom: 1.2em;
+}
+.sheet-text-content :deep(ul), 
+.sheet-text-content :deep(ol) {
+    padding-left: 25px;
+    margin-bottom: 1.2em;
+}
+.sheet-text-content :deep(code) {
+    background-color: #f0f2f5;
+    padding: 2px 6px;
+    border-radius: 4px;
+    font-family: Consolas, monospace;
+    color: #e6a23c;
+}
+.sheet-text-content :deep(pre) {
+    background-color: #f5f7fa;
+    padding: 15px;
+    border-radius: 6px;
+    overflow-x: auto;
+    margin-bottom: 1.5em;
+}
+.sheet-text-content :deep(blockquote) {
+    margin: 0 0 1.2em;
+    padding: 10px 20px;
+    border-left: 4px solid #e6e6e6;
     color: #666;
+    background-color: #fafafa;
+}
+
+/* Binding Styles */
+.sheet-line {
+    padding: 8px 12px;
+    margin-bottom: 4px;
+    border-radius: 4px;
+    transition: all 0.2s ease;
+    cursor: pointer;
+}
+.sheet-line:hover {
+    background-color: #f5f7fa;
+}
+.sheet-line.active {
+    font-size: 1.2em;
+    font-weight: bold;
+    color: #409EFF;
+    background-color: #ecf5ff;
+    transform: scale(1.02);
+    transform-origin: left center;
+}
+.sheet-line.binding-active {
+    background-color: #fff3cd;
+    border: 1px dashed #e6a23c;
+}
+.binding-controls {
+    margin-top: 20px;
+    padding: 15px;
+    background: #fff8e6;
+    border: 1px solid #faecd8;
+    border-radius: 8px;
+}
+.binding-header {
+    font-weight: bold;
+    color: #e6a23c;
+    margin-bottom: 10px;
     text-align: center;
 }
-.notes {
-    white-space: pre-wrap;
-    color: #666;
+.binding-info {
+    text-align: center;
+    margin-bottom: 10px;
+    color: #606266;
+    font-size: 14px;
+}
+.binding-actions {
+    margin-bottom: 15px;
+}
+.binding-fine-tune {
+    margin-bottom: 15px;
+    background: #fff;
+    padding: 10px;
+    border-radius: 4px;
+}
+.tune-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 8px;
+    font-size: 13px;
+    color: #606266;
+}
+.tune-row:last-child {
+    margin-bottom: 0;
 }
 </style>
