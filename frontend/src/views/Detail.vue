@@ -26,6 +26,12 @@
                     v-html="renderLine(line, index)"
                 ></div>
                </div>
+               
+               <!-- Countdown Overlay -->
+               <div v-if="showCountdown" class="countdown-overlay">
+                   <div class="countdown-number" :key="countdownValue">{{ countdownValue }}</div>
+               </div>
+
                <el-image 
                  v-else-if="score.sheet_path" 
                  :src="getImageUrl(score.sheet_path)" 
@@ -264,6 +270,10 @@ const autoSkipInterlude = ref(false)
 const currentInterlude = ref(null) // { targetTime: number } or null
 const playUntilTime = ref(null)
 const isProgrammaticPlay = ref(false)
+
+// Countdown State
+const countdownValue = ref(0)
+const showCountdown = ref(false)
 
 // Metronome State
 const showMetronome = ref(false)
@@ -606,6 +616,36 @@ const onPlay = () => {
     isProgrammaticPlay.value = false
 }
 
+// Keyboard Shortcuts
+const handleKeydown = (e) => {
+    // Ignore if typing in an input
+    if (['INPUT', 'TEXTAREA'].includes(e.target.tagName)) return
+    
+    if (e.code === 'Space') {
+        e.preventDefault()
+        if (audioRef.value) {
+            if (audioRef.value.paused) audioRef.value.play()
+            else audioRef.value.pause()
+        }
+    } else if (e.code === 'ArrowLeft') {
+        e.preventDefault()
+        if (audioRef.value) audioRef.value.currentTime = Math.max(0, audioRef.value.currentTime - 5)
+    } else if (e.code === 'ArrowRight') {
+        e.preventDefault()
+        if (audioRef.value) audioRef.value.currentTime = Math.min(audioRef.value.duration, audioRef.value.currentTime + 5)
+    } else if (e.code === 'ArrowUp') {
+        e.preventDefault()
+        volume.value = Math.min(100, volume.value + 10)
+        updateVolume()
+    } else if (e.code === 'ArrowDown') {
+        e.preventDefault()
+        volume.value = Math.max(0, volume.value - 10)
+        updateVolume()
+    } else if (e.key.toLowerCase() === 'm') {
+        toggleMetronome()
+    }
+}
+
 const updateRate = () => {
     if (audioRef.value) {
         audioRef.value.playbackRate = playbackRate.value
@@ -730,10 +770,59 @@ const checkInterlude = (currentTime) => {
     }
 }
 
+const checkCountdown = (currentTime) => {
+    // Logic: Find next segment start. If gap > 3s, and time remaining <= 3s, show countdown.
+    
+    // 1. Find next line that starts after current time
+    // We only care about lines with valid start time
+    const validLines = syncData.value.filter(l => l.start !== null)
+    
+    const nextLineIndex = validLines.findIndex(l => l.start > currentTime)
+    
+    if (nextLineIndex !== -1) {
+        const nextLine = validLines[nextLineIndex]
+        const nextStart = nextLine.start
+        
+        // Calculate gap duration
+        let gapDuration = 0
+        let threshold = 10.0 // Default for Interlude
+
+        if (nextLineIndex === 0) {
+            // Intro
+            gapDuration = nextStart
+            threshold = 3.0 // Special for Intro
+        } else {
+            // Middle
+            const prevLine = validLines[nextLineIndex - 1]
+            if (prevLine.end !== null) {
+                gapDuration = nextStart - prevLine.end
+            }
+        }
+        
+        if (gapDuration > threshold) {
+            const timeLeft = nextStart - currentTime
+            // Show countdown when 3 seconds or less remain
+            if (timeLeft <= 3.1 && timeLeft > 0.0) {
+                const val = Math.ceil(timeLeft)
+                if (val <= 3 && val >= 1) {
+                    if (val !== countdownValue.value) {
+                        countdownValue.value = val
+                    }
+                    showCountdown.value = true
+                    return
+                }
+            }
+        }
+    }
+    
+    showCountdown.value = false
+}
+
 const checkLoop = () => {
     if (audioRef.value) {
         const currentTime = audioRef.value.currentTime
         checkInterlude(currentTime)
+        checkCountdown(currentTime)
         
         // Check Segment Play limit
         if (playUntilTime.value !== null) {
@@ -756,6 +845,7 @@ const checkLoop = () => {
 // Cleanup metronome
 import { onBeforeUnmount } from 'vue'
 onBeforeUnmount(() => {
+    window.removeEventListener('keydown', handleKeydown)
     stopMetronome()
     if (audioContext) {
         audioContext.close()
@@ -802,6 +892,7 @@ watch(currentTrackType, () => {
 
 onMounted(() => {
     fetchScore()
+    window.addEventListener('keydown', handleKeydown)
 })
 </script>
 
@@ -857,6 +948,7 @@ onMounted(() => {
 .sheet-viewer {
     width: 100%;
     max-width: 1000px;
+    position: relative;
 }
 .sheet-img {
     width: 100%;
@@ -1157,5 +1249,43 @@ onMounted(() => {
 }
 .tune-row:last-child {
     margin-bottom: 0;
+}
+
+/* Countdown Animation */
+.countdown-overlay {
+    position: absolute;
+    top: 30%; /* Position slightly above center to not obscure too much */
+    left: 50%;
+    transform: translate(-50%, -50%);
+    z-index: 1000;
+    pointer-events: none;
+}
+
+.countdown-number {
+    font-size: 100px;
+    font-weight: 900;
+    color: #ff6b6b;
+    text-shadow: 2px 2px 8px rgba(255, 255, 255, 0.8), 0 0 20px rgba(255, 107, 107, 0.4);
+    font-family: 'Arial Black', sans-serif;
+    animation: countdown-pop 0.9s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+}
+
+@keyframes countdown-pop {
+    0% {
+        transform: scale(0.2);
+        opacity: 0;
+    }
+    40% {
+        transform: scale(1.2);
+        opacity: 1;
+    }
+    70% {
+        transform: scale(1);
+        opacity: 1;
+    }
+    100% {
+        transform: scale(1.5);
+        opacity: 0;
+    }
 }
 </style>
