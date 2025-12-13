@@ -230,7 +230,7 @@ const rules = {
     playlist_id: [{ required: true, message: '请选择所属歌单', trigger: 'change' }],
 }
 
-const getImageUrl = (path) => path ? `http://localhost:8000/static/${path}` : ''
+const getImageUrl = (path) => path ? `${api.defaults.baseURL}/static/${path}` : ''
 
 const handleFileChange = (key, file) => {
     files.value[key] = file.raw

@@ -195,7 +195,7 @@ const bindingCurrentIndex = ref(0)
 const playingLineIndex = ref(-1)
 const syncData = ref([]) // Array of { start: null, end: null }
 
-const getImageUrl = (path) => path ? `http://localhost:8000/static/${path}` : ''
+const getImageUrl = (path) => path ? `${api.defaults.baseURL}/static/${path}` : ''
 
 const currentAudioUrl = computed(() => {
     if (!score.value) return ''

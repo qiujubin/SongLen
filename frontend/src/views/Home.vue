@@ -98,7 +98,7 @@ const currentPlaylistName = computed(() => currentPlaylist.value ? currentPlayli
 
 const getImageUrl = (path) => {
     if (!path) return ''
-    return `http://localhost:8000/static/${path}`
+    return `${api.defaults.baseURL}/static/${path}`
 }
 
 const fetchScores = async () => {
