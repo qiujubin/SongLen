@@ -14,16 +14,17 @@
            <div class="sheet-viewer">
                <div v-if="score.sheet_type === 'text'" class="sheet-text-content markdown-body">
                    <div 
-                       v-for="(line, index) in sheetLines" 
-                       :key="index"
-                       class="sheet-line"
-                       :class="{ 
-                           'active': index === playingLineIndex, 
-                           'binding-active': isBindingMode && index === bindingCurrentIndex 
-                       }"
-                       @click="onLineClick(index)"
-                       v-html="renderLine(line)"
-                   ></div>
+                    v-for="(line, index) in sheetLines" 
+                    :key="index"
+                    :ref="el => { if(el) lineRefs[index] = el }"
+                    class="sheet-line"
+                    :class="{ 
+                        'active': index === playingLineIndex, 
+                        'binding-active': isBindingMode && index === bindingCurrentIndex 
+                    }"
+                    @click="onLineClick(index)"
+                    v-html="renderLine(line, index)"
+                ></div>
                </div>
                <el-image 
                  v-else-if="score.sheet_path" 
@@ -175,7 +176,6 @@ import { ref, computed, onMounted, watch, nextTick } from 'vue'
 import { useRoute } from 'vue-router'
 import api from '../api'
 import { Edit, InfoFilled, Headset, Timer, VideoPlay, VideoPause, Check, Close } from '@element-plus/icons-vue'
-import { marked } from 'marked'
 import { ElMessage } from 'element-plus'
 
 const route = useRoute()
@@ -194,6 +194,24 @@ const isBindingMode = ref(false)
 const bindingCurrentIndex = ref(0)
 const playingLineIndex = ref(-1)
 const syncData = ref([]) // Array of { start: null, end: null }
+const lineRefs = ref([])
+
+const scrollToLine = (index) => {
+    nextTick(() => {
+        const el = lineRefs.value[index]
+        if (el) {
+            el.scrollIntoView({ behavior: 'smooth', block: 'center' })
+        }
+    })
+}
+
+watch(playingLineIndex, (newVal) => {
+    if (newVal >= 0) scrollToLine(newVal)
+})
+
+watch(bindingCurrentIndex, (newVal) => {
+    if (isBindingMode.value) scrollToLine(newVal)
+})
 
 const getImageUrl = (path) => path ? `${api.defaults.baseURL}/static/${path}` : ''
 
@@ -211,9 +229,84 @@ const sheetLines = computed(() => {
     return score.value.sheet_text.split('\n')
 })
 
-const renderLine = (text) => {
+const isSharpKey = computed(() => {
+    if (sheetLines.value.length === 0) return false
+    const firstLine = sheetLines.value[0].trim()
+    // Check if first line contains 1=#
+    return firstLine.includes('1=#')
+})
+
+const renderJianpu = (text) => {
+    let html = ''
+    let octave = 0 // 0: normal, -1: low (parens), 1: high (brackets)
+    let accidental = null // null, '#', 'b'
+    
+    // Simple parser
+    for (let i = 0; i < text.length; i++) {
+        const char = text[i]
+        
+        if (char === '(') {
+            octave = -1
+        } else if (char === ')') {
+            octave = 0
+        } else if (char === '[') {
+            octave = 1
+        } else if (char === ']') {
+            octave = 0
+        } else if (char === '#') {
+            accidental = '#'
+            // html += '<span class="jp-accidental">#</span>' // Hide accidental display
+        } else if (char === 'b') {
+            accidental = 'b'
+            // html += '<span class="jp-accidental">b</span>' // Hide accidental display
+        } else if (/[1-7]/.test(char)) {
+            // Determine color
+            let colorClass = 'jp-black'
+            if (isSharpKey.value) {
+                // Sharp Key Mode (1=#C)
+                // Normal -> Blue, b -> Black
+                if (accidental === 'b') {
+                    colorClass = 'jp-black'
+                } else {
+                    colorClass = 'jp-blue'
+                }
+            } else {
+                // Normal Key Mode (1=C)
+                // Normal -> Black, # -> Blue
+                if (accidental === '#') {
+                    colorClass = 'jp-blue'
+                } else {
+                    colorClass = 'jp-black'
+                }
+            }
+            
+            // Determine dot
+            let dotClass = ''
+            if (octave === -1) dotClass = 'jp-dot-below'
+            else if (octave === 1) dotClass = 'jp-dot-above'
+            
+            html += `<span class="jp-note ${colorClass} ${dotClass}">${char}</span>`
+            
+            accidental = null // Reset accidental
+        } else {
+            // Escape HTML chars if necessary, but keep structure
+            if (char === '<') html += '&lt;'
+            else if (char === '>') html += '&gt;'
+            else html += char
+        }
+    }
+    return html
+}
+
+const renderLine = (text, index) => {
     if (!text || text.trim() === '') return '&nbsp;'
-    return marked.parse(text)
+    
+    // Check if it's the first line and looks like metadata "1=..."
+    if (index === 0 && (text.includes('1=') || text.includes('1 ='))) {
+         return `<span class="jp-metadata">${text}</span>`
+    }
+    
+    return renderJianpu(text)
 }
 
 const loadSyncData = () => {
@@ -615,6 +708,65 @@ onMounted(() => {
     background-color: #fafafa;
 }
 
+/* Jianpu (Numbered Musical Notation) Styles */
+.sheet-text-content :deep(.jp-note) {
+    position: relative;
+    display: inline-block;
+    font-weight: bold;
+    font-family: 'Times New Roman', serif;
+    font-size: 1.1em;
+    margin: 0 0px;
+    line-height: 1.5;
+    padding: 0 1px;
+}
+
+.sheet-text-content :deep(.jp-blue) {
+    color: #1E90FF;
+}
+
+.sheet-text-content :deep(.jp-black) {
+    color: #303133;
+}
+
+.sheet-text-content :deep(.jp-dot-above::after) {
+    content: '';
+    position: absolute;
+    top: 2px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 3px;
+    height: 3px;
+    background-color: currentColor;
+    border-radius: 50%;
+}
+
+.sheet-text-content :deep(.jp-dot-below::after) {
+    content: '';
+    position: absolute;
+    bottom: 2px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 3px;
+    height: 3px;
+    background-color: currentColor;
+    border-radius: 50%;
+}
+
+.sheet-text-content :deep(.jp-accidental) {
+    font-size: 0.8em;
+    vertical-align: super;
+    margin-right: 1px;
+    color: #606266;
+}
+
+.sheet-text-content :deep(.jp-metadata) {
+    font-weight: bold;
+    color: #303133;
+    font-size: 1.1em;
+    margin-bottom: 10px;
+    display: block;
+}
+
 /* Binding Styles */
 .sheet-line {
     padding: 8px 12px;
@@ -627,16 +779,15 @@ onMounted(() => {
     background-color: #f5f7fa;
 }
 .sheet-line.active {
-    font-size: 1.2em;
+    background-color: #e6f7ff;
     font-weight: bold;
-    color: #409EFF;
-    background-color: #ecf5ff;
-    transform: scale(1.02);
-    transform-origin: left center;
+    font-size: 1.2em;
 }
 .sheet-line.binding-active {
-    background-color: #fff3cd;
+    background-color: #fdf6ec;
     border: 1px dashed #e6a23c;
+    font-weight: bold;
+    font-size: 1.2em;
 }
 .binding-controls {
     margin-top: 20px;
