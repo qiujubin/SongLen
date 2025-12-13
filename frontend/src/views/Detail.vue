@@ -70,18 +70,46 @@
                 <template #header>
                     <div class="card-header">
                         <span><el-icon><Headset /></el-icon> 练习播放器</span>
-                        <el-button 
-                            v-if="score.sheet_type === 'text'" 
-                            type="primary" 
-                            size="small" 
-                            :plain="!isBindingMode"
-                            style="margin-left: auto;"
-                            @click="toggleBindingMode"
-                        >
-                            {{ isBindingMode ? '退出绑定' : '绑定模式' }}
-                        </el-button>
+                        <div style="margin-left: auto; display: flex; gap: 10px;">
+                            <el-button 
+                                type="warning" 
+                                size="small" 
+                                plain
+                                @click="showMetronome = !showMetronome"
+                            >
+                                <el-icon><Timer /></el-icon> 节拍器
+                            </el-button>
+                            <el-button 
+                                v-if="score.sheet_type === 'text'" 
+                                type="primary" 
+                                size="small" 
+                                :plain="!isBindingMode"
+                                @click="toggleBindingMode"
+                            >
+                                {{ isBindingMode ? '退出绑定' : '绑定模式' }}
+                            </el-button>
+                        </div>
                     </div>
                 </template>
+                
+                <div v-if="showMetronome" class="metronome-panel">
+                    <div class="metronome-header">节拍器</div>
+                    <div class="metronome-controls">
+                         <div class="bpm-control">
+                            <el-input-number v-model="bpm" :min="30" :max="240" size="small" @change="updateMetronome" />
+                            <span class="bpm-label">BPM</span>
+                         </div>
+                         <el-button 
+                            :type="isMetronomePlaying ? 'danger' : 'success'" 
+                            size="small" 
+                            circle 
+                            @click="toggleMetronome"
+                        >
+                            <el-icon v-if="isMetronomePlaying"><VideoPause /></el-icon>
+                            <el-icon v-else><VideoPlay /></el-icon>
+                         </el-button>
+                    </div>
+                </div>
                 
                 <div class="track-selector">
                     <el-radio-group v-model="currentTrackType" size="default">
@@ -113,6 +141,11 @@
                             <el-option label="1.25x" :value="1.25" />
                             <el-option label="1.5x (快)" :value="1.5" />
                         </el-select>
+                    </div>
+
+                    <div class="control-row">
+                        <span class="control-label">音量:</span>
+                        <el-slider v-model="volume" :min="0" :max="100" size="small" style="width: 150px" @input="updateVolume"></el-slider>
                     </div>
 
                     <div class="control-row">
@@ -150,7 +183,10 @@
                 </div>
 
                 <div v-if="isBindingMode" class="binding-controls">
-                    <div class="binding-header">绑定控制</div>
+                    <div class="binding-header">
+                        绑定控制
+                        <el-icon style="float: right; cursor: pointer" @click="toggleBindingMode"><Close /></el-icon>
+                    </div>
                     <div class="binding-info">
                         当前行: {{ bindingCurrentIndex + 1 }} / {{ sheetLines.length }}
                     </div>
@@ -221,12 +257,20 @@ const audioRef = ref(null)
 // Player State
 const currentTrackType = ref('original')
 const playbackRate = ref(1.0)
+const volume = ref(100)
 const loopA = ref(null)
 const loopB = ref(null)
 const autoSkipInterlude = ref(false)
 const currentInterlude = ref(null) // { targetTime: number } or null
 const playUntilTime = ref(null)
 const isProgrammaticPlay = ref(false)
+
+// Metronome State
+const showMetronome = ref(false)
+const bpm = ref(90)
+const isMetronomePlaying = ref(false)
+let metronomeInterval = null
+let audioContext = null
 
 // Practice Mode State
 const isBindingMode = ref(false)
@@ -388,6 +432,59 @@ const fetchScore = async () => {
     }
 }
 
+const toggleMetronome = () => {
+    if (isMetronomePlaying.value) {
+        stopMetronome()
+    } else {
+        startMetronome()
+    }
+}
+
+const startMetronome = () => {
+    if (!audioContext) {
+        audioContext = new (window.AudioContext || window.webkitAudioContext)()
+    }
+    
+    isMetronomePlaying.value = true
+    const interval = (60 / bpm.value) * 1000
+    
+    playClick() // Play immediately
+    metronomeInterval = setInterval(() => {
+        playClick()
+    }, interval)
+}
+
+const stopMetronome = () => {
+    isMetronomePlaying.value = false
+    if (metronomeInterval) {
+        clearInterval(metronomeInterval)
+        metronomeInterval = null
+    }
+}
+
+const updateMetronome = () => {
+    if (isMetronomePlaying.value) {
+        stopMetronome()
+        startMetronome()
+    }
+}
+
+const playClick = () => {
+    if (!audioContext) return
+    
+    const osc = audioContext.createOscillator()
+    const gain = audioContext.createGain()
+    
+    osc.connect(gain)
+    gain.connect(audioContext.destination)
+    
+    osc.frequency.value = 1000
+    gain.gain.value = 0.5
+    
+    osc.start(audioContext.currentTime)
+    osc.stop(audioContext.currentTime + 0.1)
+}
+
 // Binding Logic
 const toggleBindingMode = () => {
     isBindingMode.value = !isBindingMode.value
@@ -515,8 +612,15 @@ const updateRate = () => {
     }
 }
 
+const updateVolume = () => {
+    if (audioRef.value) {
+        audioRef.value.volume = volume.value / 100
+    }
+}
+
 const onAudioLoaded = () => {
     updateRate()
+    updateVolume()
 }
 
 const setLoopPoint = (point) => {
@@ -648,6 +752,15 @@ const checkLoop = () => {
     }
     updatePlayingLine()
 }
+
+// Cleanup metronome
+import { onBeforeUnmount } from 'vue'
+onBeforeUnmount(() => {
+    stopMetronome()
+    if (audioContext) {
+        audioContext.close()
+    }
+})
 
 const updatePlayingLine = () => {
     if (!audioRef.value || !syncData.value.length) return
@@ -802,6 +915,35 @@ onMounted(() => {
     line-height: 1.6;
     font-size: 14px;
     white-space: pre-wrap;
+}
+
+.metronome-panel {
+    background: #f0f9eb;
+    border: 1px solid #e1f3d8;
+    padding: 10px;
+    margin-bottom: 15px;
+    border-radius: 4px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+.metronome-header {
+    font-weight: bold;
+    color: #67c23a;
+}
+.metronome-controls {
+    display: flex;
+    align-items: center;
+    gap: 15px;
+}
+.bpm-control {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+}
+.bpm-label {
+    font-size: 12px;
+    color: #606266;
 }
 
 /* Audio Player Styles */
