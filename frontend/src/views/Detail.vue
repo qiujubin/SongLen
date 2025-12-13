@@ -99,6 +99,7 @@
                         class="audio-element"
                         @timeupdate="checkLoop"
                         @loadedmetadata="onAudioLoaded"
+                        @play="onPlay"
                     ></audio>
                 </div>
 
@@ -112,6 +113,25 @@
                             <el-option label="1.25x" :value="1.25" />
                             <el-option label="1.5x (快)" :value="1.5" />
                         </el-select>
+                    </div>
+
+                    <div class="control-row">
+                         <el-checkbox v-model="autoSkipInterlude" label="自动跳过间奏 (>10s)" size="small" />
+                    </div>
+
+                    <div v-if="currentInterlude" class="interlude-status">
+                        <el-alert 
+                            type="info" 
+                            :closable="false" 
+                            show-icon
+                        >
+                            <template #title>
+                                <span>间奏中... </span>
+                                <el-button size="small" type="primary" link @click="skipInterlude">
+                                    立即跳过 <el-icon><DArrowRight /></el-icon>
+                                </el-button>
+                            </template>
+                        </el-alert>
                     </div>
                     
                     <div class="control-row loop-controls">
@@ -161,7 +181,22 @@
                         </div>
                     </div>
                     <div class="binding-save">
-                        <el-button type="success" style="width: 100%" @click="saveSyncData">保存同步信息</el-button>
+                        <el-button type="success" style="width: 100%; margin-bottom: 10px;" @click="saveSyncData">保存同步信息</el-button>
+                    </div>
+                    
+                    <div class="binding-import">
+                        <el-dropdown trigger="click" @command="importSyncData">
+                            <el-button type="warning" plain style="width: 100%">
+                                从其他音轨导入 <el-icon class="el-icon--right"><arrow-down /></el-icon>
+                            </el-button>
+                            <template #dropdown>
+                                <el-dropdown-menu>
+                                    <el-dropdown-item command="original" :disabled="currentTrackType === 'original' || !score.sync_original">导入 原曲 数据</el-dropdown-item>
+                                    <el-dropdown-item command="backing" :disabled="currentTrackType === 'backing' || !score.sync_backing">导入 伴奏 数据</el-dropdown-item>
+                                    <el-dropdown-item command="instrument" :disabled="currentTrackType === 'instrument' || !score.sync_instrument">导入 示范 数据</el-dropdown-item>
+                                </el-dropdown-menu>
+                            </template>
+                        </el-dropdown>
                     </div>
                 </div>
             </el-card>
@@ -175,7 +210,7 @@
 import { ref, computed, onMounted, watch, nextTick } from 'vue'
 import { useRoute } from 'vue-router'
 import api from '../api'
-import { Edit, InfoFilled, Headset, Timer, VideoPlay, VideoPause, Check, Close } from '@element-plus/icons-vue'
+import { Edit, InfoFilled, Headset, Timer, VideoPlay, VideoPause, Check, Close, DArrowRight, ArrowDown } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 
 const route = useRoute()
@@ -188,6 +223,10 @@ const currentTrackType = ref('original')
 const playbackRate = ref(1.0)
 const loopA = ref(null)
 const loopB = ref(null)
+const autoSkipInterlude = ref(false)
+const currentInterlude = ref(null) // { targetTime: number } or null
+const playUntilTime = ref(null)
+const isProgrammaticPlay = ref(false)
 
 // Practice Mode State
 const isBindingMode = ref(false)
@@ -418,6 +457,24 @@ const saveSyncData = async () => {
     }
 }
 
+const importSyncData = (sourceType) => {
+    let sourceData = []
+    if (sourceType === 'original') sourceData = score.value.sync_original
+    else if (sourceType === 'backing') sourceData = score.value.sync_backing
+    else if (sourceType === 'instrument') sourceData = score.value.sync_instrument
+    
+    if (sourceData && sourceData.length > 0) {
+        // Deep copy
+        syncData.value = sheetLines.value.map((_, index) => {
+            if (sourceData[index]) {
+                return { ...sourceData[index] }
+            }
+            return { start: null, end: null }
+        })
+        ElMessage.success('导入成功，请记得保存')
+    }
+}
+
 const onLineClick = (index) => {
     if (isBindingMode.value) {
         bindingCurrentIndex.value = index
@@ -425,10 +482,33 @@ const onLineClick = (index) => {
         if (syncData.value[index].start !== null && audioRef.value) {
             audioRef.value.currentTime = syncData.value[index].start
         }
+    } else {
+        // Play specific segment
+        const lineData = syncData.value[index]
+        if (lineData && lineData.start !== null && audioRef.value) {
+            audioRef.value.currentTime = lineData.start
+            if (lineData.end !== null) {
+                playUntilTime.value = lineData.end
+            } else {
+                playUntilTime.value = null
+            }
+            
+            isProgrammaticPlay.value = true
+            audioRef.value.play()
+        }
     }
 }
 
 // Player Logic
+const onPlay = () => {
+    if (!isProgrammaticPlay.value) {
+        // User manually clicked play, clear any segment restriction
+        playUntilTime.value = null
+    }
+    // Reset flag
+    isProgrammaticPlay.value = false
+}
+
 const updateRate = () => {
     if (audioRef.value) {
         audioRef.value.playbackRate = playbackRate.value
@@ -453,10 +533,117 @@ const clearLoop = () => {
     loopB.value = null
 }
 
+const skipInterlude = () => {
+    if (currentInterlude.value && audioRef.value) {
+        audioRef.value.currentTime = currentInterlude.value.targetTime
+    }
+}
+
+const checkInterlude = (currentTime) => {
+    // Determine if we are in an interlude
+    // Interlude: > 10s gap between segments
+    // Intro: 0 to first segment start
+    // Middle: prev.end to next.start
+    // Outro: last.end to duration (we treat it as skip to end?)
+    
+    // We iterate to find where we are
+    // This could be optimized but linear scan is fine for small N
+    
+    const threshold = 10 // seconds
+    const leadTime = 3 // seconds before next start
+    
+    let foundInterlude = null
+    
+    // 1. Check Intro
+    const firstLine = syncData.value.find(l => l.start !== null)
+    if (firstLine) {
+        if (currentTime < firstLine.start && firstLine.start > threshold) {
+            // In intro gap
+             // Check if we are really "in" the gap (e.g. at 0s, and start is at 20s)
+             // We consider "interlude" if remaining time > leadTime
+             if (firstLine.start - currentTime > leadTime + 1) { // +1 buffer
+                 foundInterlude = { targetTime: Math.max(0, firstLine.start - leadTime) }
+             }
+        }
+    }
+    
+    // 2. Check Middle Gaps
+    // We need to find if we are between two bound lines
+    // Find the last finished line
+    // Filter lines that have valid sync
+    const validLines = syncData.value.filter(l => l.start !== null && l.end !== null)
+    
+    for (let i = 0; i < validLines.length - 1; i++) {
+        const currentLine = validLines[i]
+        const nextLine = validLines[i+1]
+        
+        if (currentTime > currentLine.end && currentTime < nextLine.start) {
+            // In gap
+            const gapDuration = nextLine.start - currentLine.end
+            if (gapDuration > threshold) {
+                // Check if we are far enough from next start
+                if (nextLine.start - currentTime > leadTime + 1) {
+                    foundInterlude = { targetTime: Math.max(0, nextLine.start - leadTime) }
+                }
+            }
+            break // Found our place
+        }
+    }
+    
+    // 3. Check Outro (User said "beginning and end parts also count")
+    // "Interlude skip to 3 seconds before next part starts"
+    // For Outro, there is no next part.
+    // "Each interlude ... (beginning and end ... also count)"
+    // If it's outro, maybe just let it be? Or skip to end?
+    // Usually "skip interlude" implies getting to the music.
+    // If we are at the end, maybe we just stop?
+    // Let's implement Intro and Middle first as they are well defined.
+    // For Outro, if gap > 10s after last line, maybe user wants to finish?
+    // Let's assume Outro skip means jump to end of file? Or just ignore.
+    // User: "skip to next part start - 3s". Outro has no next part.
+    // I will ignore Outro auto-skip for now unless user clarifies or I assume "Skip to End".
+    // Wait, "beginning and end ... also count".
+    // Maybe "end" means if there is a long silence at the end, just finish the song?
+    // I will add logic: if in Outro > 10s, skip to (duration - 0.5s) to finish.
+    
+    if (!foundInterlude && validLines.length > 0) {
+        const lastLine = validLines[validLines.length - 1]
+        if (audioRef.value && currentTime > lastLine.end) {
+             const duration = audioRef.value.duration
+             if (duration && (duration - lastLine.end > threshold)) {
+                 if (duration - currentTime > 5) { // If more than 5s left
+                     foundInterlude = { targetTime: duration - 1 } // Skip to near end
+                 }
+             }
+        }
+    }
+    
+    currentInterlude.value = foundInterlude
+    
+    if (foundInterlude && autoSkipInterlude.value) {
+        // Auto skip
+        skipInterlude()
+    }
+}
+
 const checkLoop = () => {
-    if (loopA.value !== null && loopB.value !== null && audioRef.value) {
-        if (audioRef.value.currentTime >= loopB.value) {
-            audioRef.value.currentTime = loopA.value
+    if (audioRef.value) {
+        const currentTime = audioRef.value.currentTime
+        checkInterlude(currentTime)
+        
+        // Check Segment Play limit
+        if (playUntilTime.value !== null) {
+            if (currentTime >= playUntilTime.value) {
+                audioRef.value.pause()
+                playUntilTime.value = null // Clear it so next play is normal
+                return // Stop checking loop
+            }
+        }
+        
+        if (loopA.value !== null && loopB.value !== null) {
+            if (currentTime >= loopB.value) {
+                audioRef.value.currentTime = loopA.value
+            }
         }
     }
     updatePlayingLine()
@@ -774,6 +961,7 @@ onMounted(() => {
     border-radius: 4px;
     transition: all 0.2s ease;
     cursor: pointer;
+    text-align: center;
 }
 .sheet-line:hover {
     background-color: #f5f7fa;
