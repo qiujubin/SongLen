@@ -364,13 +364,13 @@ const renderJianpu = (text) => {
     for (let i = 0; i < text.length; i++) {
         const char = text[i]
         
-        if (char === '(') {
+        if (char === '(' || char === '（') {
             octave = -1
-        } else if (char === ')') {
+        } else if (char === ')' || char === '）') {
             octave = 0
-        } else if (char === '[') {
+        } else if (char === '[' || char === '【') {
             octave = 1
-        } else if (char === ']') {
+        } else if (char === ']' || char === '】') {
             octave = 0
         } else if (char === '#') {
             accidental = '#'
@@ -1141,6 +1141,7 @@ onMounted(() => {
     z-index: 10;
     opacity: 0.2;
     transition: opacity 0.3s;
+    font-size: 14px; /* Fix toolbar font size so buttons don't scale with sheet music */
 }
 .sheet-text-content:hover .sheet-toolbar {
     opacity: 1;
@@ -1206,11 +1207,11 @@ onMounted(() => {
 .sheet-text-content :deep(.jp-dot-above::after) {
     content: '';
     position: absolute;
-    top: 2px;
+    top: 0.1em;
     left: 50%;
     transform: translateX(-50%);
-    width: 3px;
-    height: 3px;
+    width: 0.2em;
+    height: 0.2em;
     background-color: currentColor;
     border-radius: 50%;
 }
@@ -1218,11 +1219,11 @@ onMounted(() => {
 .sheet-text-content :deep(.jp-dot-below::after) {
     content: '';
     position: absolute;
-    bottom: 2px;
+    bottom: 0.1em;
     left: 50%;
     transform: translateX(-50%);
-    width: 3px;
-    height: 3px;
+    width: 0.2em;
+    height: 0.2em;
     background-color: currentColor;
     border-radius: 50%;
 }
