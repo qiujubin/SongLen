@@ -128,14 +128,27 @@ def create_score(
     audio_backing_file: Optional[UploadFile] = File(None),
     audio_instrument_file: Optional[UploadFile] = File(None),
     audio_original_file: Optional[UploadFile] = File(None),
+    audio_backing_url: Optional[str] = Form(None),
+    audio_instrument_url: Optional[str] = Form(None),
+    audio_original_url: Optional[str] = Form(None),
     db: Session = Depends(database.get_db)
 ):
     # Handle files
     cover_path = save_upload_file(cover_file, "covers")
     sheet_path = save_upload_file(sheet_file, "sheets")
+    
+    # Handle audio paths (File > URL)
     audio_backing_path = save_upload_file(audio_backing_file, "audios")
+    if not audio_backing_path and audio_backing_url:
+        audio_backing_path = audio_backing_url
+        
     audio_instrument_path = save_upload_file(audio_instrument_file, "audios")
+    if not audio_instrument_path and audio_instrument_url:
+        audio_instrument_path = audio_instrument_url
+        
     audio_original_path = save_upload_file(audio_original_file, "audios")
+    if not audio_original_path and audio_original_url:
+        audio_original_path = audio_original_url
     
     db_score = models.Score(
         title=title,
@@ -208,6 +221,9 @@ def update_score(
     audio_backing_file: Optional[UploadFile] = File(None),
     audio_instrument_file: Optional[UploadFile] = File(None),
     audio_original_file: Optional[UploadFile] = File(None),
+    audio_backing_url: Optional[str] = Form(None),
+    audio_instrument_url: Optional[str] = Form(None),
+    audio_original_url: Optional[str] = Form(None),
     db: Session = Depends(database.get_db)
 ):
     score = db.query(models.Score).filter(models.Score.id == id).first()
@@ -226,9 +242,22 @@ def update_score(
     
     if cover_file: score.cover_path = save_upload_file(cover_file, "covers")
     if sheet_file: score.sheet_path = save_upload_file(sheet_file, "sheets")
-    if audio_backing_file: score.audio_backing_path = save_upload_file(audio_backing_file, "audios")
-    if audio_instrument_file: score.audio_instrument_path = save_upload_file(audio_instrument_file, "audios")
-    if audio_original_file: score.audio_original_path = save_upload_file(audio_original_file, "audios")
+    
+    # Audio updates: File > URL > Existing
+    if audio_backing_file:
+        score.audio_backing_path = save_upload_file(audio_backing_file, "audios")
+    elif audio_backing_url is not None:
+        score.audio_backing_path = audio_backing_url
+        
+    if audio_instrument_file:
+        score.audio_instrument_path = save_upload_file(audio_instrument_file, "audios")
+    elif audio_instrument_url is not None:
+        score.audio_instrument_path = audio_instrument_url
+        
+    if audio_original_file:
+        score.audio_original_path = save_upload_file(audio_original_file, "audios")
+    elif audio_original_url is not None:
+        score.audio_original_path = audio_original_url
     
     db.commit()
     db.refresh(score)

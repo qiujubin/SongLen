@@ -324,7 +324,11 @@ watch(bindingCurrentIndex, (newVal) => {
     if (isBindingMode.value) scrollToLine(newVal)
 })
 
-const getImageUrl = (path) => path ? `${api.defaults.baseURL}/static/${path}` : ''
+const getImageUrl = (path) => {
+    if (!path) return ''
+    if (path.startsWith('http://') || path.startsWith('https://')) return path
+    return `${api.defaults.baseURL}/static/${path}`
+}
 
 const currentAudioUrl = computed(() => {
     if (!score.value) return ''

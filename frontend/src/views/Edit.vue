@@ -112,7 +112,12 @@
             <el-row :gutter="40">
                 <el-col :span="8">
                     <el-form-item label="原曲音频">
-                        <div class="upload-wrapper">
+                        <el-radio-group v-model="audioInputType.original" size="small" style="margin-bottom: 10px">
+                            <el-radio-button label="file">文件上传</el-radio-button>
+                            <el-radio-button label="url">在线链接</el-radio-button>
+                        </el-radio-group>
+                        
+                        <div v-if="audioInputType.original === 'file'" class="upload-wrapper">
                             <el-upload 
                                 action="#" 
                                 :auto-upload="false" 
@@ -124,15 +129,23 @@
                             >
                                 <el-button size="small"><el-icon><Headset /></el-icon> 选择音频</el-button>
                             </el-upload>
-                            <div v-if="currentFiles.audio_original_path" class="existing-file text-truncate">
-                                已上传
+                            <div v-if="currentFiles.audio_original_path && !files.audio_original_file" class="existing-file text-truncate">
+                                已存在: {{ isUrl(currentFiles.audio_original_path) ? '在线链接' : '本地文件' }}
                             </div>
+                        </div>
+                        <div v-else>
+                             <el-input v-model="form.audio_original_url" placeholder="https://..." clearable />
                         </div>
                     </el-form-item>
                 </el-col>
                 <el-col :span="8">
                     <el-form-item label="伴奏音频">
-                        <div class="upload-wrapper">
+                        <el-radio-group v-model="audioInputType.backing" size="small" style="margin-bottom: 10px">
+                            <el-radio-button label="file">文件上传</el-radio-button>
+                            <el-radio-button label="url">在线链接</el-radio-button>
+                        </el-radio-group>
+                        
+                        <div v-if="audioInputType.backing === 'file'" class="upload-wrapper">
                             <el-upload 
                                 action="#" 
                                 :auto-upload="false" 
@@ -144,15 +157,23 @@
                             >
                                 <el-button size="small"><el-icon><Headset /></el-icon> 选择音频</el-button>
                             </el-upload>
-                            <div v-if="currentFiles.audio_backing_path" class="existing-file text-truncate">
-                                已上传
+                            <div v-if="currentFiles.audio_backing_path && !files.audio_backing_file" class="existing-file text-truncate">
+                                已存在: {{ isUrl(currentFiles.audio_backing_path) ? '在线链接' : '本地文件' }}
                             </div>
+                        </div>
+                        <div v-else>
+                             <el-input v-model="form.audio_backing_url" placeholder="https://..." clearable />
                         </div>
                     </el-form-item>
                 </el-col>
                 <el-col :span="8">
                     <el-form-item label="示范音频">
-                        <div class="upload-wrapper">
+                        <el-radio-group v-model="audioInputType.instrument" size="small" style="margin-bottom: 10px">
+                            <el-radio-button label="file">文件上传</el-radio-button>
+                            <el-radio-button label="url">在线链接</el-radio-button>
+                        </el-radio-group>
+                        
+                        <div v-if="audioInputType.instrument === 'file'" class="upload-wrapper">
                             <el-upload 
                                 action="#" 
                                 :auto-upload="false" 
@@ -164,9 +185,12 @@
                             >
                                 <el-button size="small"><el-icon><Headset /></el-icon> 选择音频</el-button>
                             </el-upload>
-                            <div v-if="currentFiles.audio_instrument_path" class="existing-file text-truncate">
-                                已上传
+                            <div v-if="currentFiles.audio_instrument_path && !files.audio_instrument_file" class="existing-file text-truncate">
+                                已存在: {{ isUrl(currentFiles.audio_instrument_path) ? '在线链接' : '本地文件' }}
                             </div>
+                        </div>
+                        <div v-else>
+                             <el-input v-model="form.audio_instrument_url" placeholder="https://..." clearable />
                         </div>
                     </el-form-item>
                 </el-col>
@@ -197,6 +221,16 @@ const formRef = ref(null)
 const isEdit = computed(() => !!route.params.id)
 const submitting = ref(false)
 
+const audioInputType = ref({
+    original: 'file',
+    backing: 'file',
+    instrument: 'file'
+})
+
+const isUrl = (path) => {
+    return path && (path.startsWith('http://') || path.startsWith('https://'))
+}
+
 const form = ref({
     title: '',
     playlist_id: null,
@@ -207,6 +241,9 @@ const form = ref({
     notes: '',
     sheet_type: 'file',
     sheet_text: '',
+    audio_original_url: '',
+    audio_backing_url: '',
+    audio_instrument_url: '',
 })
 
 const files = ref({
@@ -230,7 +267,11 @@ const rules = {
     playlist_id: [{ required: true, message: '请选择所属歌单', trigger: 'change' }],
 }
 
-const getImageUrl = (path) => path ? `${api.defaults.baseURL}/static/${path}` : ''
+const getImageUrl = (path) => {
+    if (!path) return ''
+    if (path.startsWith('http://') || path.startsWith('https://')) return path
+    return `${api.defaults.baseURL}/static/${path}`
+}
 
 const handleFileChange = (key, file) => {
     files.value[key] = file.raw
@@ -255,7 +296,24 @@ const loadData = async () => {
                 notes: data.notes,
                 sheet_type: data.sheet_type || 'file',
                 sheet_text: data.sheet_text || '',
+                audio_original_url: '',
+                audio_backing_url: '',
+                audio_instrument_url: '',
             }
+            
+            if (isUrl(data.audio_original_path)) {
+                form.value.audio_original_url = data.audio_original_path
+                audioInputType.value.original = 'url'
+            }
+            if (isUrl(data.audio_backing_path)) {
+                form.value.audio_backing_url = data.audio_backing_path
+                audioInputType.value.backing = 'url'
+            }
+            if (isUrl(data.audio_instrument_path)) {
+                form.value.audio_instrument_url = data.audio_instrument_path
+                audioInputType.value.instrument = 'url'
+            }
+
             currentFiles.value = {
                 cover_path: data.cover_path,
                 sheet_path: data.sheet_path,
@@ -282,6 +340,15 @@ const submit = async () => {
             
             // Append fields
             Object.keys(form.value).forEach(key => {
+                // Special handling for audio urls: only send if mode is 'url'
+                if (['audio_original_url', 'audio_backing_url', 'audio_instrument_url'].includes(key)) {
+                    const typeKey = key.replace('audio_', '').replace('_url', '')
+                    if (audioInputType.value[typeKey] === 'url') {
+                        formData.append(key, form.value[key])
+                    }
+                    return
+                }
+
                 if (form.value[key] !== null && form.value[key] !== undefined) {
                     formData.append(key, form.value[key])
                 }
@@ -289,6 +356,15 @@ const submit = async () => {
             
             // Append files
             Object.keys(files.value).forEach(key => {
+                // Special handling: only send audio file if mode is 'file'
+                if (['audio_original_file', 'audio_backing_file', 'audio_instrument_file'].includes(key)) {
+                    const typeKey = key.replace('audio_', '').replace('_file', '')
+                    if (audioInputType.value[typeKey] === 'file' && files.value[key]) {
+                        formData.append(key, files.value[key])
+                    }
+                    return
+                }
+
                 if (files.value[key]) {
                     formData.append(key, files.value[key])
                 }
