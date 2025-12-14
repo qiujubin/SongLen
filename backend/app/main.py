@@ -95,6 +95,17 @@ def delete_playlist(id: int, db: Session = Depends(database.get_db)):
     db.commit()
     return {"ok": True}
 
+@app.put("/playlists/{id}", response_model=schemas.Playlist)
+def update_playlist(id: int, playlist_update: schemas.PlaylistUpdate, db: Session = Depends(database.get_db)):
+    playlist = db.query(models.Playlist).filter(models.Playlist.id == id).first()
+    if not playlist:
+        raise HTTPException(status_code=404, detail="Playlist not found")
+    
+    playlist.name = playlist_update.name
+    db.commit()
+    db.refresh(playlist)
+    return playlist
+
 # Scores
 @app.get("/scores/playlist/{playlist_id}", response_model=List[schemas.Score])
 def read_scores_by_playlist(playlist_id: int, db: Session = Depends(database.get_db)):
@@ -146,6 +157,32 @@ def create_score(
     db.commit()
     db.refresh(db_score)
     return db_score
+
+@app.post("/scores/batch/delete")
+def batch_delete_scores(request: schemas.BatchDeleteRequest, db: Session = Depends(database.get_db)):
+    if not request.score_ids:
+        return {"ok": True, "count": 0}
+        
+    # Delete scores
+    # Use synchronize_session=False for efficiency
+    count = db.query(models.Score).filter(models.Score.id.in_(request.score_ids)).delete(synchronize_session=False)
+    db.commit()
+    return {"ok": True, "count": count}
+
+@app.post("/scores/batch/move")
+def batch_move_scores(request: schemas.BatchMoveRequest, db: Session = Depends(database.get_db)):
+    if not request.score_ids:
+        return {"ok": True, "count": 0}
+    
+    # Check target playlist exists
+    target_playlist = db.query(models.Playlist).filter(models.Playlist.id == request.target_playlist_id).first()
+    if not target_playlist:
+        raise HTTPException(status_code=404, detail="Target playlist not found")
+        
+    # Update scores
+    count = db.query(models.Score).filter(models.Score.id.in_(request.score_ids)).update({models.Score.playlist_id: request.target_playlist_id}, synchronize_session=False)
+    db.commit()
+    return {"ok": True, "count": count}
 
 @app.get("/scores/{id}", response_model=schemas.Score)
 def read_score(id: int, db: Session = Depends(database.get_db)):
@@ -233,3 +270,5 @@ def increment_view_count(id: int, db: Session = Depends(database.get_db)):
     score.view_count += 1
     db.commit()
     return {"ok": True}
+
+

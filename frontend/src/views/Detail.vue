@@ -12,7 +12,18 @@
         <!-- Left: Sheet Music -->
         <div class="sheet-section card-shadow">
            <div class="sheet-viewer">
-               <div v-if="score.sheet_type === 'text'" class="sheet-text-content markdown-body">
+                <!-- Countdown Overlay -->
+               <div v-if="showCountdown" class="countdown-overlay">
+                   <div class="countdown-number" :key="countdownValue">{{ countdownValue }}</div>
+               </div>
+
+               <div v-if="score.sheet_type === 'text'" class="sheet-text-content markdown-body" :style="{ fontSize: sheetFontSize + 'px' }">
+                   <div class="sheet-toolbar">
+                       <el-button-group size="small">
+                           <el-button :icon="ZoomOut" circle @click="adjustFontSize(-2)" title="缩小字号" />
+                           <el-button :icon="ZoomIn" circle @click="adjustFontSize(2)" title="放大字号" />
+                       </el-button-group>
+                   </div>
                    <div 
                     v-for="(line, index) in sheetLines" 
                     :key="index"
@@ -27,11 +38,6 @@
                 ></div>
                </div>
                
-               <!-- Countdown Overlay -->
-               <div v-if="showCountdown" class="countdown-overlay">
-                   <div class="countdown-number" :key="countdownValue">{{ countdownValue }}</div>
-               </div>
-
                <el-image 
                  v-else-if="score.sheet_path" 
                  :src="getImageUrl(score.sheet_path)" 
@@ -155,6 +161,14 @@
                     </div>
 
                     <div class="control-row">
+                        <span class="control-label">微调:</span>
+                        <el-button-group size="small">
+                            <el-button @click="adjustCurrentTime(-1)">-1s</el-button>
+                            <el-button @click="adjustCurrentTime(1)">+1s</el-button>
+                        </el-button-group>
+                    </div>
+
+                    <div class="control-row">
                          <el-checkbox v-model="autoSkipInterlude" label="自动跳过间奏 (>10s)" size="small" />
                     </div>
 
@@ -194,9 +208,9 @@
                         <el-icon style="float: right; cursor: pointer" @click="toggleBindingMode"><Close /></el-icon>
                     </div>
                     <div class="binding-info">
-                        当前行: {{ bindingCurrentIndex + 1 }} / {{ sheetLines.length }}
-                    </div>
-                    <div class="binding-actions">
+        当前行: {{ bindingCurrentIndex + 1 }} / {{ sheetLines.length }}
+    </div>
+    <div class="binding-actions">
                         <el-button-group style="display: flex; width: 100%;">
                             <el-button type="primary" style="flex: 1;" @click="recordStartTime">
                                 <el-icon style="margin-right: 4px"><Timer /></el-icon> 始
@@ -210,15 +224,19 @@
                         <div class="tune-row">
                             <span>开始: {{ formatTime(syncData[bindingCurrentIndex].start) }}</span>
                             <el-button-group size="small">
-                                <el-button @click="adjustTime('start', -0.1)">-</el-button>
-                                <el-button @click="adjustTime('start', 0.1)">+</el-button>
+                                <el-button @click="adjustTime('start', -1)">-1s</el-button>
+                                <el-button @click="adjustTime('start', -0.1)">-0.1s</el-button>
+                                <el-button @click="adjustTime('start', 0.1)">+0.1s</el-button>
+                                <el-button @click="adjustTime('start', 1)">+1s</el-button>
                             </el-button-group>
                         </div>
                         <div class="tune-row">
                             <span>结束: {{ formatTime(syncData[bindingCurrentIndex].end) }}</span>
                             <el-button-group size="small">
-                                <el-button @click="adjustTime('end', -0.1)">-</el-button>
-                                <el-button @click="adjustTime('end', 0.1)">+</el-button>
+                                <el-button @click="adjustTime('end', -1)">-1s</el-button>
+                                <el-button @click="adjustTime('end', -0.1)">-0.1s</el-button>
+                                <el-button @click="adjustTime('end', 0.1)">+0.1s</el-button>
+                                <el-button @click="adjustTime('end', 1)">+1s</el-button>
                             </el-button-group>
                         </div>
                     </div>
@@ -252,7 +270,7 @@
 import { ref, computed, onMounted, watch, nextTick } from 'vue'
 import { useRoute } from 'vue-router'
 import api from '../api'
-import { Edit, InfoFilled, Headset, Timer, VideoPlay, VideoPause, Check, Close, DArrowRight, ArrowDown } from '@element-plus/icons-vue'
+import { Edit, InfoFilled, Headset, Timer, VideoPlay, VideoPause, Check, Close, DArrowRight, ArrowDown, ZoomIn, ZoomOut } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 
 const route = useRoute()
@@ -321,6 +339,14 @@ const sheetLines = computed(() => {
     // Split by newline
     return score.value.sheet_text.split('\n')
 })
+
+const sheetFontSize = ref(16)
+const adjustFontSize = (delta) => {
+    let newSize = sheetFontSize.value + delta
+    if (newSize < 12) newSize = 12
+    if (newSize > 40) newSize = 40
+    sheetFontSize.value = newSize
+}
 
 const isSharpKey = computed(() => {
     if (sheetLines.value.length === 0) return false
@@ -866,11 +892,24 @@ const updatePlayingLine = () => {
     playingLineIndex.value = index
 }
 
+const adjustCurrentTime = (delta) => {
+    if (audioRef.value) {
+        let newTime = audioRef.value.currentTime + delta
+        if (newTime < 0) newTime = 0
+        if (audioRef.value.duration && newTime > audioRef.value.duration) {
+             newTime = audioRef.value.duration
+        }
+        audioRef.value.currentTime = newTime
+    }
+}
+
 const formatTime = (seconds) => {
     if (seconds === null) return '--'
     const mins = Math.floor(seconds / 60)
     const secs = Math.floor(seconds % 60)
-    return `${mins}:${secs.toString().padStart(2, '0')}`
+    // Show milliseconds for better precision
+    const ms = Math.floor((seconds % 1) * 100)
+    return `${mins}:${secs.toString().padStart(2, '0')}.${ms.toString().padStart(2, '0')}`
 }
 
 watch(currentTrackType, () => {
@@ -1080,8 +1119,12 @@ onMounted(() => {
 }
 
 /* Sheet Text Styles */
+.sheet-viewer {
+    position: relative;
+    min-height: 200px;
+}
 .sheet-text-content {
-    font-size: 16px;
+    position: relative;
     line-height: 1.8;
     color: #333;
     padding: 40px;
@@ -1090,6 +1133,17 @@ onMounted(() => {
     box-shadow: 0 2px 12px rgba(0,0,0,0.05);
     width: 100%;
     box-sizing: border-box;
+}
+.sheet-toolbar {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    z-index: 10;
+    opacity: 0.2;
+    transition: opacity 0.3s;
+}
+.sheet-text-content:hover .sheet-toolbar {
+    opacity: 1;
 }
 .sheet-text-content :deep(h1), 
 .sheet-text-content :deep(h2), 

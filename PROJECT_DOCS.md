@@ -1,78 +1,79 @@
-# Songlen Project Documentation
+# Songlen 项目文档
 
-## Project Overview
-Songlen is a web-based sheet music and audio practice companion designed for musicians. It allows users to manage their collection of scores (Jianpu/Numbered Notation), bind audio tracks to specific lines of the sheet music, and practice with advanced playback controls.
+## 项目概述
+Songlen 是专为音乐人设计的 Web 端简谱与音频练习伴侣。它允许用户管理简谱收藏（支持图片或文本简谱），将音频轨道与简谱行进行绑定，并利用高级播放控制功能进行练习。
 
-## Features
+## 功能特性
 
-### 1. Score Management
-- **Playlists**: Organize scores into custom playlists.
-- **Formats**: Supports both Image-based sheets (JPG/PNG) and Text-based Jianpu (Markdown-like).
-- **Metadata**: Track Singer, Composer, Lyricist, Transcriber, and detailed notes.
+### 1. 简谱管理
+- **歌单管理**：支持创建自定义歌单，修改歌单名称。
+- **批量操作**：支持对歌单内的简谱进行批量移动、批量删除。
+- **多种格式**：支持图片简谱 (JPG/PNG) 和文本简谱 (类 Markdown 格式)。
+- **元数据**：记录歌手、作曲、作词、扒谱者及详细备注信息。
 
-### 2. Intelligent Jianpu Renderer (Text Mode)
-- **Automatic Formatting**: Parses plain text numbers (1-7) into styled notation.
-- **Key Signature Detection**:
-  - Automatically detects `1=#` (Sharp key) or `1=C` (Normal key) in the first line.
-  - **Color Coding**:
-    - **Normal Mode**: Regular notes are black, sharps (`#`) are blue.
-    - **Sharp Mode**: Regular notes are blue, flats (`b`) are black.
-- **Octave Indicators**:
-  - `(1)` renders as low octave (dot below).
-  - `[1]` renders as high octave (dot above).
-- **Clean Display**: Automatically hides accidental characters (`#`, `b`) from view while retaining their color logic.
-- **Auto-Layout**: Centered lines with auto-scrolling to keep the active line in view.
+### 2. 智能简谱渲染器 (文本模式)
+- **自动格式化**：将纯文本数字 (1-7) 解析为样式化的简谱符号。
+- **调号检测**：
+  - 自动检测第一行的 `1=#` (升调) 或 `1=C` (原调)。
+  - **颜色编码**：
+    - **普通模式**：普通音符为黑色，升号 (`#`) 为蓝色。
+    - **升号模式**：普通音符为蓝色，降号 (`b`) 为黑色。
+- **八度指示**：
+  - `(1)` 渲染为低八度（数字下加点）。
+  - `[1]` 渲染为高八度（数字上加点）。
+- **整洁显示**：自动隐藏升降号字符 (`#`, `b`)，仅保留颜色提示。
+- **自动布局**：简谱行居中显示，播放时自动滚动以保持当前行在视图中央。
 
-### 3. Advanced Practice Player
-- **Multi-Track Support**: Switch between Original (原曲), Backing (伴奏), and Instrument (示范) tracks.
-- **Synchronization (Binding)**:
-  - Bind audio timestamps (Start/End) to each line of the sheet music.
-  - **Import Sync**: Copy sync data from one track to another.
-  - **Visual Tracking**: Active line is highlighted, enlarged, and bolded.
-- **Playback Controls**:
-  - **Speed Control**: 0.5x to 1.5x playback rate.
-  - **Volume Control**: Integrated volume slider.
-  - **A-B Loop**: Set custom loop points.
-  - **Segment Playback**: Click any line to play just that segment (stops automatically at the end).
-  - **Keyboard Shortcuts**:
-    - `Space`: Play / Pause
-    - `Arrow Left/Right`: Seek -5s / +5s
-    - `Arrow Up/Down`: Volume +10% / -10%
-    - `M`: Toggle Metronome
-- **Interlude Management**:
-  - **Detection**: Automatically identifies gaps >10s as interludes (Intro, Middle, Outro).
-  - **Auto-Skip**: Option to automatically skip interludes (jumps to 3s before next section).
-  - **Manual Skip**: "Skip Immediately" button appears during interludes.
-  - **Countdown**: Dynamic 3-2-1 visual countdown for Intros (gaps > 3s) and Interludes (gaps > 10s).
-- **Metronome**:
-  - Built-in synthesizer-based metronome.
-  - Adjustable BPM (30-240).
+### 3. 高级练习播放器
+- **多音轨支持**：支持切换 原曲、伴奏、示范 音轨。
+- **同步绑定 (Binding)**：
+  - 将音频时间戳 (开始/结束) 绑定到每一行简谱。
+  - **同步数据导入**：可将一个音轨的同步数据复制到另一个音轨。
+  - **视觉跟随**：当前播放行高亮、加粗并放大显示。
+- **播放控制**：
+  - **倍速控制**：0.5x 至 1.5x 播放速度。
+  - **音量控制**：集成音量滑块。
+  - **A-B 循环**：自定义循环段落。
+  - **分段播放**：点击任意简谱行即可播放该段落（播放结束后自动停止）。
+  - **键盘快捷键**：
+    - `Space`：播放 / 暂停
+    - `Arrow Left/Right`：快退 -5s / 快进 +5s
+    - `Arrow Up/Down`：音量 +10% / -10%
+    - `M`：切换节拍器开关
+- **间奏管理**：
+  - **智能检测**：自动识别大于 10秒 的空白段落为间奏（前奏、间奏、尾奏）。
+  - **自动跳过**：提供自动跳过间奏选项（跳转至下一段开始前 3秒）。
+  - **手动跳过**：间奏期间显示“立即跳过”按钮。
+  - **倒计时**：前奏（>3秒）及间奏（>10秒）期间显示动感 3-2-1 倒计时。
+- **节拍器**：
+  - 内置基于合成器的节拍器。
+  - 支持调节 BPM (30-240)。
 
-## Directory Structure
+## 目录结构
 
-### Root Directory
-- `PROJECT_DOCS.md`: This documentation file.
-- `seed.py`: Script to seed the database with initial data.
+### 根目录
+- `PROJECT_DOCS.md`: 本文档。
+- `seed.py`: 数据库初始化脚本。
 
-### Backend (`backend/`)
-FastAPI application serving the REST API and static files.
-- `app/`: Main application package.
-    - `main.py`: API routes, static file serving (handled `api.defaults.baseURL` dynamic resolution).
-    - `models.py`: SQLAlchemy models (Playlist, Score, Sync Data).
-    - `schemas.py`: Pydantic models.
-- `static/`: Media storage.
+### 后端 (`backend/`)
+基于 FastAPI 的 REST API 及静态文件服务。
+- `app/`: 主应用包。
+    - `main.py`: API 路由，静态文件服务。
+    - `models.py`: SQLAlchemy 模型 (Playlist, Score, Sync Data)。
+    - `schemas.py`: Pydantic 模型。
+- `static/`: 媒体文件存储。
 
-### Frontend (`frontend/`)
-Vue 3 + Element Plus application.
-- `src/views/Detail.vue`: Core component containing:
-    - `renderJianpu`: Custom parser for notation.
-    - `checkInterlude`: Logic for gap detection.
-    - `checkLoop`: Main playback loop watcher.
-    - `startMetronome`: Web Audio API oscillator logic.
-    - `handleKeydown`: Keyboard shortcut handler.
+### 前端 (`frontend/`)
+Vue 3 + Element Plus 应用。
+- `src/views/Detail.vue`: 核心组件，包含：
+    - `renderJianpu`: 自定义简谱解析器。
+    - `checkInterlude`: 间奏检测逻辑。
+    - `checkLoop`: 播放循环监控。
+    - `startMetronome`: Web Audio API 振荡器逻辑。
+    - `handleKeydown`: 键盘快捷键处理。
 
-## Technical Details
-- **Frontend**: Vue 3 (Script Setup), Element Plus, Axios.
-- **Backend**: FastAPI, SQLite (via SQLAlchemy).
-- **State Management**: Pinia (for Playlists).
-- **Styling**: Scoped CSS with dynamic class bindings for player states.
+## 技术细节
+- **前端**: Vue 3 (Script Setup), Element Plus, Axios.
+- **后端**: FastAPI, SQLite (via SQLAlchemy).
+- **状态管理**: Pinia (用于歌单管理).
+- **样式**: Scoped CSS，使用动态类绑定处理播放器状态。

@@ -16,6 +16,16 @@ class Playlist(PlaylistBase):
     class Config:
         orm_mode = True
 
+class PlaylistUpdate(BaseModel):
+    name: str
+
+class BatchDeleteRequest(BaseModel):
+    score_ids: List[int]
+
+class BatchMoveRequest(BaseModel):
+    score_ids: List[int]
+    target_playlist_id: int
+
 # Score Schemas
 class ScoreBase(BaseModel):
     title: str
