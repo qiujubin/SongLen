@@ -49,6 +49,50 @@ def save_upload_file(upload_file: Optional[UploadFile], sub_dir: str) -> Optiona
     # Return relative path for URL
     return f"{sub_dir}/{filename}"
 
+
+def validate_and_normalize_cover_path(cover_path: str) -> str:
+    """
+    Validate and normalize cover path for consistency
+    Requirements: 5.1, 5.3
+    """
+    if not cover_path or not cover_path.strip():
+        raise HTTPException(status_code=400, detail="封面路径不能为空")
+
+    # Normalize path separators and remove leading/trailing whitespace
+    normalized_path = cover_path.strip().replace("\\", "/")
+
+    # Ensure path doesn't start with slash (should be relative)
+    if normalized_path.startswith("/"):
+        normalized_path = normalized_path[1:]
+
+    # Validate path format - should be in covers/ directory
+    if not normalized_path.startswith("covers/"):
+        # If it's just a filename, prepend covers/
+        if "/" not in normalized_path:
+            normalized_path = f"covers/{normalized_path}"
+        else:
+            raise HTTPException(status_code=400, detail="封面路径格式无效，应该在 covers/ 目录下")
+
+    # Validate file extension
+    valid_extensions = ['.jpg', '.jpeg', '.png', '.gif', '.webp']
+    file_ext = os.path.splitext(normalized_path)[1].lower()
+    if file_ext not in valid_extensions:
+        raise HTTPException(status_code=400, detail=f"不支持的封面文件格式，支持的格式: {', '.join(valid_extensions)}")
+
+    return normalized_path
+
+
+def check_cover_file_exists(cover_path: str) -> bool:
+    """
+    Check if cover file exists in the static directory
+    Requirements: 5.1
+    """
+    if not cover_path:
+        return False
+
+    full_path = os.path.join(STATIC_DIR, cover_path)
+    return os.path.exists(full_path) and os.path.isfile(full_path)
+
 # Playlists
 @app.get("/playlists", response_model=List[schemas.Playlist])
 def read_playlists(skip: int = 0, limit: int = 100, db: Session = Depends(database.get_db)):
@@ -126,6 +170,7 @@ def create_score(
     sheet_type: str = Form("file"),
     sheet_text: Optional[str] = Form(None),
     cover_file: Optional[UploadFile] = File(None),
+    cover_path: Optional[str] = Form(None),  # 新增：支持直接传递封面路径
     sheet_file: Optional[UploadFile] = File(None),
     audio_backing_file: Optional[UploadFile] = File(None),
     audio_instrument_file: Optional[UploadFile] = File(None),
@@ -135,8 +180,32 @@ def create_score(
     audio_original_url: Optional[str] = Form(None),
     db: Session = Depends(database.get_db)
 ):
+    print(f"[DEBUG] 创建歌曲 - 接收到的参数:")
+    print(f"[DEBUG] title: {title}")
+    print(f"[DEBUG] cover_file: {cover_file}")
+    print(f"[DEBUG] cover_path: {cover_path}")
+    print(f"[DEBUG] cover_path type: {type(cover_path)}")
+    print(f"[DEBUG] cover_path repr: {repr(cover_path)}")
+
     # Handle files
-    cover_path = save_upload_file(cover_file, "covers")
+    final_cover_path = save_upload_file(cover_file, "covers")
+    print(f"[DEBUG] 上传文件处理结果: {final_cover_path}")
+
+    # 如果没有上传文件但有封面路径，使用传递的路径
+    print(f"[DEBUG] 检查条件: not final_cover_path = {not final_cover_path}, cover_path = {bool(cover_path)}")
+    if not final_cover_path and cover_path:
+        print(f"[DEBUG] 进入封面路径处理逻辑")
+        try:
+            # Validate and normalize the cover path
+            normalized_cover_path = validate_and_normalize_cover_path(cover_path)
+            final_cover_path = normalized_cover_path
+            print(f"[DEBUG] 使用传递的封面路径: {final_cover_path}")
+        except HTTPException as e:
+            print(f"[DEBUG] 封面路径验证失败: {e.detail}")
+            raise e
+    else:
+        print(f"[DEBUG] 跳过封面路径处理: final_cover_path={final_cover_path}, cover_path={cover_path}")
+
     sheet_path = save_upload_file(sheet_file, "sheets")
 
     # Handle audio paths (File > URL)
@@ -152,6 +221,8 @@ def create_score(
     if not audio_original_path and audio_original_url:
         audio_original_path = audio_original_url
 
+    print(f"[DEBUG] 最终封面路径: {final_cover_path}")
+
     db_score = models.Score(
         title=title,
         playlist_id=playlist_id,
@@ -162,7 +233,7 @@ def create_score(
         transcriber=transcriber,
         sheet_type=sheet_type,
         sheet_text=sheet_text,
-        cover_path=cover_path,
+        cover_path=final_cover_path,
         sheet_path=sheet_path,
         audio_backing_path=audio_backing_path,
         audio_instrument_path=audio_instrument_path,
@@ -171,6 +242,8 @@ def create_score(
     db.add(db_score)
     db.commit()
     db.refresh(db_score)
+
+    print(f"[DEBUG] 保存后的封面路径: {db_score.cover_path}")
     return db_score
 
 @app.post("/scores/batch/delete")
@@ -219,6 +292,7 @@ def update_score(
     sheet_type: Optional[str] = Form(None),
     sheet_text: Optional[str] = Form(None),
     cover_file: Optional[UploadFile] = File(None),
+    cover_path: Optional[str] = Form(None),  # 新增：支持直接传递封面路径
     sheet_file: Optional[UploadFile] = File(None),
     audio_backing_file: Optional[UploadFile] = File(None),
     audio_instrument_file: Optional[UploadFile] = File(None),
@@ -242,7 +316,17 @@ def update_score(
     if sheet_type: score.sheet_type = sheet_type
     if sheet_text is not None: score.sheet_text = sheet_text # Allow empty string
 
-    if cover_file: score.cover_path = save_upload_file(cover_file, "covers")
+    # 处理封面：优先使用上传的文件，其次使用传递的路径
+    if cover_file:
+        score.cover_path = save_upload_file(cover_file, "covers")
+    elif cover_path is not None:
+        try:
+            # Validate and normalize the cover path
+            normalized_cover_path = validate_and_normalize_cover_path(cover_path)
+            score.cover_path = normalized_cover_path
+        except HTTPException as e:
+            raise e
+
     if sheet_file: score.sheet_path = save_upload_file(sheet_file, "sheets")
 
     # Audio updates: File > URL > Existing
@@ -308,11 +392,11 @@ def increment_view_count(id: int, db: Session = Depends(database.get_db)):
 @app.get("/test/version")
 def test_version():
     """测试版本 - 验证代码更新"""
-    return {"version": "fixed_netease_api", "timestamp": "2026-02-05"}
+    return {"version": "debug_cover_path_v4", "timestamp": "2026-02-05"}
 
 @app.get("/search/netease-cover")
 def search_netease_cover(song_name: str):
-    """搜索网易云音乐封面 - 使用歌曲详情API获取正确的封面URL"""
+    """搜索网易云音乐封面"""
     try:
         # 网易云音乐搜索API (使用公开的搜索接口)
         search_url = "https://music.163.com/api/search/get/web"
@@ -420,6 +504,37 @@ def search_netease_cover(song_name: str):
         print(f"[DEBUG] 其他异常: {str(e)}")
         return {"success": False, "message": f"搜索失败: {str(e)}"}
 
+@app.get("/debug/netease-search")
+def debug_netease_search(song_name: str):
+    """调试网易云音乐搜索API，查看原始数据结构"""
+    try:
+        search_url = "https://music.163.com/api/search/get/web"
+        params = {
+            'csrf_token': '',
+            'hlpretag': '<span class="s-fc7">',
+            'hlposttag': '</span>',
+            'limit': 1,
+            'offset': 0,
+            's': song_name,
+            'type': 1,
+            'total': True
+        }
+
+        headers = {
+            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36',
+            'Referer': 'https://music.163.com/'
+        }
+
+        response = requests.get(search_url, params=params, headers=headers, timeout=10)
+
+        if response.status_code == 200:
+            return response.json()
+        else:
+            return {"error": f"HTTP {response.status_code}"}
+
+    except Exception as e:
+        return {"error": str(e)}
+
 @app.post("/download-cover")
 def download_cover(request: dict):
     """下载网易云音乐封面到本地"""
@@ -476,7 +591,25 @@ def download_cover(request: dict):
 
     except requests.RequestException as e:
         print(f"[DEBUG] 网络请求异常: {str(e)}")
-        return {"success": False, "message": f"下载错误: {str(e)}"}
+
+        # 提供更具体的错误消息
+        error_message = "下载失败，请稍后重试"
+
+        if isinstance(e, requests.exceptions.Timeout):
+            error_message = "下载超时，请稍后重试"
+        elif isinstance(e, requests.exceptions.ConnectionError):
+            error_message = "网络连接失败，请检查网络连接"
+        elif isinstance(e, requests.exceptions.HTTPError):
+            error_message = "封面资源访问失败，请尝试其他封面"
+        elif isinstance(e, requests.exceptions.RequestException):
+            error_message = "网络请求失败，请稍后重试"
+
+        return {"success": False, "message": error_message}
+    except OSError as e:
+        print(f"[DEBUG] 文件系统错误: {str(e)}")
+        return {"success": False, "message": "文件保存失败，请检查磁盘空间"}
     except Exception as e:
         print(f"[DEBUG] 其他异常: {str(e)}")
-        return {"success": False, "message": f"保存失败: {str(e)}"}
+        return {"success": False, "message": "保存失败，请稍后重试"}
+
+
