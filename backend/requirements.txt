@@ -6,3 +6,8 @@ aiofiles
 pydantic
 python-dotenv
 requests
+pytest
+pytest-asyncio
+httpx
+hypothesis
+psycopg2-binary
