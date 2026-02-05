@@ -1,7 +1,7 @@
 import { createRouter, createWebHistory } from 'vue-router'
 
 const routes = [
-  { path: '/', redirect: '/playlists/default' },
+  { path: '/', component: () => import('../views/Home.vue') },
   { path: '/playlists/:id', component: () => import('../views/Home.vue') },
   { path: '/score/create', component: () => import('../views/Edit.vue') },
   { path: '/score/edit/:id', component: () => import('../views/Edit.vue') },

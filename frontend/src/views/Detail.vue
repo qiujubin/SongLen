@@ -24,23 +24,23 @@
                            <el-button :icon="ZoomIn" circle @click="adjustFontSize(2)" title="放大字号" />
                        </el-button-group>
                    </div>
-                   <div 
-                    v-for="(line, index) in sheetLines" 
+                   <div
+                    v-for="(line, index) in sheetLines"
                     :key="index"
                     :ref="el => { if(el) lineRefs[index] = el }"
                     class="sheet-line"
-                    :class="{ 
-                        'active': index === playingLineIndex, 
-                        'binding-active': isBindingMode && index === bindingCurrentIndex 
+                    :class="{
+                        'active': index === playingLineIndex,
+                        'binding-active': isBindingMode && index === bindingCurrentIndex
                     }"
                     @click="onLineClick(index)"
                     v-html="renderLine(line, index)"
                 ></div>
                </div>
-               
-               <el-image 
-                 v-else-if="score.sheet_path" 
-                 :src="getImageUrl(score.sheet_path)" 
+
+               <el-image
+                 v-else-if="score.sheet_path"
+                 :src="getImageUrl(score.sheet_path)"
                  :preview-src-list="[getImageUrl(score.sheet_path)]"
                  fit="contain"
                  class="sheet-img"
@@ -71,7 +71,7 @@
                         <span class="value">{{ score.lyricist || '-' }}</span>
                     </div>
                 </div>
-                
+
                 <div class="notes-section" v-if="score.notes">
                     <div class="label">备注/心得:</div>
                     <div class="notes-content">{{ score.notes }}</div>
@@ -83,18 +83,18 @@
                     <div class="card-header">
                         <span><el-icon><Headset /></el-icon> 练习播放器</span>
                         <div style="margin-left: auto; display: flex; gap: 10px;">
-                            <el-button 
-                                type="warning" 
-                                size="small" 
+                            <el-button
+                                type="warning"
+                                size="small"
                                 plain
                                 @click="showMetronome = !showMetronome"
                             >
                                 <el-icon><Timer /></el-icon> 节拍器
                             </el-button>
-                            <el-button 
-                                v-if="score.sheet_type === 'text'" 
-                                type="primary" 
-                                size="small" 
+                            <el-button
+                                v-if="score.sheet_type === 'text'"
+                                type="primary"
+                                size="small"
                                 :plain="!isBindingMode"
                                 @click="toggleBindingMode"
                             >
@@ -103,7 +103,7 @@
                         </div>
                     </div>
                 </template>
-                
+
                 <div v-if="showMetronome" class="metronome-panel">
                     <div class="metronome-header">节拍器</div>
                     <div class="metronome-controls">
@@ -111,10 +111,10 @@
                             <el-input-number v-model="bpm" :min="30" :max="240" size="small" @change="updateMetronome" />
                             <span class="bpm-label">BPM</span>
                          </div>
-                         <el-button 
-                            :type="isMetronomePlaying ? 'danger' : 'success'" 
-                            size="small" 
-                            circle 
+                         <el-button
+                            :type="isMetronomePlaying ? 'danger' : 'success'"
+                            size="small"
+                            circle
                             @click="toggleMetronome"
                         >
                             <el-icon v-if="isMetronomePlaying"><VideoPause /></el-icon>
@@ -122,7 +122,7 @@
                          </el-button>
                     </div>
                 </div>
-                
+
                 <div class="track-selector">
                     <el-radio-group v-model="currentTrackType" size="default">
                         <el-radio-button label="original" :disabled="!score.audio_original_path">原曲</el-radio-button>
@@ -132,10 +132,10 @@
                 </div>
 
                 <div class="audio-wrapper">
-                    <audio 
-                        ref="audioRef" 
-                        :src="currentAudioUrl" 
-                        controls 
+                    <audio
+                        ref="audioRef"
+                        :src="currentAudioUrl"
+                        controls
                         class="audio-element"
                         @timeupdate="checkLoop"
                         @loadedmetadata="onAudioLoaded"
@@ -173,9 +173,9 @@
                     </div>
 
                     <div v-if="currentInterlude" class="interlude-status">
-                        <el-alert 
-                            type="info" 
-                            :closable="false" 
+                        <el-alert
+                            type="info"
+                            :closable="false"
                             show-icon
                         >
                             <template #title>
@@ -186,7 +186,7 @@
                             </template>
                         </el-alert>
                     </div>
-                    
+
                     <div class="control-row loop-controls">
                         <el-button-group>
                             <el-button size="small" @click="setLoopPoint('A')" :type="loopA !== null ? 'primary' : ''">设定 A点</el-button>
@@ -194,7 +194,7 @@
                         </el-button-group>
                         <el-button size="small" @click="clearLoop" :disabled="loopA === null && loopB === null">清除循环</el-button>
                     </div>
-                    
+
                     <div v-if="loopA !== null || loopB !== null" class="loop-status">
                         <el-tag size="small" effect="plain">
                             循环区间: {{ formatTime(loopA) }} - {{ formatTime(loopB) }}
@@ -216,13 +216,15 @@
                                 <el-icon style="margin-right: 4px"><Timer /></el-icon> 始
                             </el-button>
                             <el-button type="primary" style="flex: 1;" @click="recordEndTime">
-                                <el-icon style="margin-right: 4px"><Check /></el-icon> 终 (下一个)
+                                <el-icon style="margin-right: 4px"><Check /></el-icon> 终 (自动到下一句)
                             </el-button>
                         </el-button-group>
                     </div>
                     <div class="binding-fine-tune" v-if="syncData[bindingCurrentIndex]">
                         <div class="tune-row">
-                            <span>开始: {{ formatTime(syncData[bindingCurrentIndex].start) }}</span>
+                            <span>开始: {{ formatTime(syncData[bindingCurrentIndex].start) }}
+                                <el-tag v-if="syncData[bindingCurrentIndex].autoStart" size="small" type="info" style="margin-left: 8px;">自动</el-tag>
+                            </span>
                             <el-button-group size="small">
                                 <el-button @click="adjustTime('start', -1)">-1s</el-button>
                                 <el-button @click="adjustTime('start', -0.1)">-0.1s</el-button>
@@ -243,7 +245,7 @@
                     <div class="binding-save">
                         <el-button type="success" style="width: 100%; margin-bottom: 10px;" @click="saveSyncData">保存同步信息</el-button>
                     </div>
-                    
+
                     <div class="binding-import">
                         <el-dropdown trigger="click" @command="importSyncData">
                             <el-button type="warning" plain style="width: 100%">
@@ -363,11 +365,11 @@ const renderJianpu = (text) => {
     let html = ''
     let octave = 0 // 0: normal, -1: low (parens), 1: high (brackets)
     let accidental = null // null, '#', 'b'
-    
+
     // Simple parser
     for (let i = 0; i < text.length; i++) {
         const char = text[i]
-        
+
         if (char === '(' || char === '（') {
             octave = -1
         } else if (char === ')' || char === '）') {
@@ -402,14 +404,14 @@ const renderJianpu = (text) => {
                     colorClass = 'jp-black'
                 }
             }
-            
+
             // Determine dot
             let dotClass = ''
             if (octave === -1) dotClass = 'jp-dot-below'
             else if (octave === 1) dotClass = 'jp-dot-above'
-            
+
             html += `<span class="jp-note ${colorClass} ${dotClass}">${char}</span>`
-            
+
             accidental = null // Reset accidental
         } else {
             // Escape HTML chars if necessary, but keep structure
@@ -423,30 +425,34 @@ const renderJianpu = (text) => {
 
 const renderLine = (text, index) => {
     if (!text || text.trim() === '') return '&nbsp;'
-    
+
     // Check if it's the first line and looks like metadata "1=..."
     if (index === 0 && (text.includes('1=') || text.includes('1 ='))) {
          return `<span class="jp-metadata">${text}</span>`
     }
-    
+
     return renderJianpu(text)
 }
 
 const loadSyncData = () => {
     if (!score.value) return
-    
+
     let rawData = []
     if (currentTrackType.value === 'original') rawData = score.value.sync_original
     else if (currentTrackType.value === 'backing') rawData = score.value.sync_backing
     else if (currentTrackType.value === 'instrument') rawData = score.value.sync_instrument
-    
+
     // Initialize syncData to match sheetLines length
     const lines = sheetLines.value
     syncData.value = lines.map((_, index) => {
         if (rawData && rawData[index]) {
-            return { ...rawData[index] }
+            return {
+                start: rawData[index].start || null,
+                end: rawData[index].end || null,
+                autoStart: false // 标记开始时间是否是自动设置的
+            }
         }
-        return { start: null, end: null }
+        return { start: null, end: null, autoStart: false }
     })
 }
 
@@ -455,14 +461,14 @@ const fetchScore = async () => {
     try {
         const response = await api.get(`/scores/${route.params.id}`)
         score.value = response.data
-        
+
         // Auto-select first available track
         if (score.value.audio_original_path) currentTrackType.value = 'original'
         else if (score.value.audio_backing_path) currentTrackType.value = 'backing'
         else if (score.value.audio_instrument_path) currentTrackType.value = 'instrument'
-        
+
         loadSyncData()
-        
+
         // Register view
         api.post(`/scores/${route.params.id}/view`)
     } catch (error) {
@@ -484,10 +490,10 @@ const startMetronome = () => {
     if (!audioContext) {
         audioContext = new (window.AudioContext || window.webkitAudioContext)()
     }
-    
+
     isMetronomePlaying.value = true
     const interval = (60 / bpm.value) * 1000
-    
+
     playClick() // Play immediately
     metronomeInterval = setInterval(() => {
         playClick()
@@ -511,16 +517,16 @@ const updateMetronome = () => {
 
 const playClick = () => {
     if (!audioContext) return
-    
+
     const osc = audioContext.createOscillator()
     const gain = audioContext.createGain()
-    
+
     osc.connect(gain)
     gain.connect(audioContext.destination)
-    
+
     osc.frequency.value = 1000
     gain.gain.value = 0.5
-    
+
     osc.start(audioContext.currentTime)
     osc.stop(audioContext.currentTime + 0.1)
 }
@@ -541,6 +547,7 @@ const recordStartTime = () => {
     const currentTime = audioRef.value.currentTime
     if (bindingCurrentIndex.value < syncData.value.length) {
         syncData.value[bindingCurrentIndex.value].start = currentTime
+        syncData.value[bindingCurrentIndex.value].autoStart = false // 手动设置，清除自动标记
         // If end time is before start time (invalid), clear it
         if (syncData.value[bindingCurrentIndex.value].end !== null && syncData.value[bindingCurrentIndex.value].end < currentTime) {
             syncData.value[bindingCurrentIndex.value].end = null
@@ -553,9 +560,18 @@ const recordEndTime = () => {
     const currentTime = audioRef.value.currentTime
     if (bindingCurrentIndex.value < syncData.value.length) {
         syncData.value[bindingCurrentIndex.value].end = currentTime
+
         // Move to next line
         if (bindingCurrentIndex.value < sheetLines.value.length - 1) {
-            bindingCurrentIndex.value++
+            const nextIndex = bindingCurrentIndex.value + 1
+
+            // 智能设置下一行的开始时间：如果下一行还没有设置开始时间，自动使用当前行的结束时间
+            if (syncData.value[nextIndex].start === null) {
+                syncData.value[nextIndex].start = currentTime
+                syncData.value[nextIndex].autoStart = true // 标记为自动设置
+            }
+
+            bindingCurrentIndex.value = nextIndex
             // Auto-scroll to next line if needed?
         }
     }
@@ -564,7 +580,7 @@ const recordEndTime = () => {
 const adjustTime = (type, delta) => {
     const idx = bindingCurrentIndex.value
     if (idx >= syncData.value.length) return
-    
+
     if (type === 'start' && syncData.value[idx].start !== null) {
         syncData.value[idx].start = Math.max(0, syncData.value[idx].start + delta)
     } else if (type === 'end' && syncData.value[idx].end !== null) {
@@ -574,18 +590,24 @@ const adjustTime = (type, delta) => {
 
 const saveSyncData = async () => {
     try {
+        // 清理数据，移除前端特有的autoStart字段
+        const cleanSyncData = syncData.value.map(item => ({
+            start: item.start,
+            end: item.end
+        }))
+
         const payload = {}
-        if (currentTrackType.value === 'original') payload.sync_original = syncData.value
-        else if (currentTrackType.value === 'backing') payload.sync_backing = syncData.value
-        else if (currentTrackType.value === 'instrument') payload.sync_instrument = syncData.value
-        
+        if (currentTrackType.value === 'original') payload.sync_original = cleanSyncData
+        else if (currentTrackType.value === 'backing') payload.sync_backing = cleanSyncData
+        else if (currentTrackType.value === 'instrument') payload.sync_instrument = cleanSyncData
+
         await api.put(`/scores/${score.value.id}/sync`, payload)
-        
-        // Update local score data
-        if (currentTrackType.value === 'original') score.value.sync_original = syncData.value
-        else if (currentTrackType.value === 'backing') score.value.sync_backing = syncData.value
-        else if (currentTrackType.value === 'instrument') score.value.sync_instrument = syncData.value
-        
+
+        // Update local score data (也使用清理后的数据)
+        if (currentTrackType.value === 'original') score.value.sync_original = cleanSyncData
+        else if (currentTrackType.value === 'backing') score.value.sync_backing = cleanSyncData
+        else if (currentTrackType.value === 'instrument') score.value.sync_instrument = cleanSyncData
+
         ElMessage.success('同步数据已保存')
         isBindingMode.value = false
     } catch (error) {
@@ -599,14 +621,18 @@ const importSyncData = (sourceType) => {
     if (sourceType === 'original') sourceData = score.value.sync_original
     else if (sourceType === 'backing') sourceData = score.value.sync_backing
     else if (sourceType === 'instrument') sourceData = score.value.sync_instrument
-    
+
     if (sourceData && sourceData.length > 0) {
         // Deep copy
         syncData.value = sheetLines.value.map((_, index) => {
             if (sourceData[index]) {
-                return { ...sourceData[index] }
+                return {
+                    start: sourceData[index].start || null,
+                    end: sourceData[index].end || null,
+                    autoStart: false
+                }
             }
-            return { start: null, end: null }
+            return { start: null, end: null, autoStart: false }
         })
         ElMessage.success('导入成功，请记得保存')
     }
@@ -629,7 +655,7 @@ const onLineClick = (index) => {
             } else {
                 playUntilTime.value = null
             }
-            
+
             isProgrammaticPlay.value = true
             audioRef.value.play()
         }
@@ -650,7 +676,7 @@ const onPlay = () => {
 const handleKeydown = (e) => {
     // Ignore if typing in an input
     if (['INPUT', 'TEXTAREA'].includes(e.target.tagName)) return
-    
+
     if (e.code === 'Space') {
         e.preventDefault()
         if (audioRef.value) {
@@ -719,15 +745,15 @@ const checkInterlude = (currentTime) => {
     // Intro: 0 to first segment start
     // Middle: prev.end to next.start
     // Outro: last.end to duration (we treat it as skip to end?)
-    
+
     // We iterate to find where we are
     // This could be optimized but linear scan is fine for small N
-    
+
     const threshold = 10 // seconds
     const leadTime = 3 // seconds before next start
-    
+
     let foundInterlude = null
-    
+
     // 1. Check Intro
     const firstLine = syncData.value.find(l => l.start !== null)
     if (firstLine) {
@@ -740,17 +766,17 @@ const checkInterlude = (currentTime) => {
              }
         }
     }
-    
+
     // 2. Check Middle Gaps
     // We need to find if we are between two bound lines
     // Find the last finished line
     // Filter lines that have valid sync
     const validLines = syncData.value.filter(l => l.start !== null && l.end !== null)
-    
+
     for (let i = 0; i < validLines.length - 1; i++) {
         const currentLine = validLines[i]
         const nextLine = validLines[i+1]
-        
+
         if (currentTime > currentLine.end && currentTime < nextLine.start) {
             // In gap
             const gapDuration = nextLine.start - currentLine.end
@@ -763,7 +789,7 @@ const checkInterlude = (currentTime) => {
             break // Found our place
         }
     }
-    
+
     // 3. Check Outro (User said "beginning and end parts also count")
     // "Interlude skip to 3 seconds before next part starts"
     // For Outro, there is no next part.
@@ -779,7 +805,7 @@ const checkInterlude = (currentTime) => {
     // Wait, "beginning and end ... also count".
     // Maybe "end" means if there is a long silence at the end, just finish the song?
     // I will add logic: if in Outro > 10s, skip to (duration - 0.5s) to finish.
-    
+
     if (!foundInterlude && validLines.length > 0) {
         const lastLine = validLines[validLines.length - 1]
         if (audioRef.value && currentTime > lastLine.end) {
@@ -791,9 +817,9 @@ const checkInterlude = (currentTime) => {
              }
         }
     }
-    
+
     currentInterlude.value = foundInterlude
-    
+
     if (foundInterlude && autoSkipInterlude.value) {
         // Auto skip
         skipInterlude()
@@ -802,17 +828,17 @@ const checkInterlude = (currentTime) => {
 
 const checkCountdown = (currentTime) => {
     // Logic: Find next segment start. If gap > 3s, and time remaining <= 3s, show countdown.
-    
+
     // 1. Find next line that starts after current time
     // We only care about lines with valid start time
     const validLines = syncData.value.filter(l => l.start !== null)
-    
+
     const nextLineIndex = validLines.findIndex(l => l.start > currentTime)
-    
+
     if (nextLineIndex !== -1) {
         const nextLine = validLines[nextLineIndex]
         const nextStart = nextLine.start
-        
+
         // Calculate gap duration
         let gapDuration = 0
         let threshold = 10.0 // Default for Interlude
@@ -828,7 +854,7 @@ const checkCountdown = (currentTime) => {
                 gapDuration = nextStart - prevLine.end
             }
         }
-        
+
         if (gapDuration > threshold) {
             const timeLeft = nextStart - currentTime
             // Show countdown when 3 seconds or less remain
@@ -844,7 +870,7 @@ const checkCountdown = (currentTime) => {
             }
         }
     }
-    
+
     showCountdown.value = false
 }
 
@@ -853,7 +879,7 @@ const checkLoop = () => {
         const currentTime = audioRef.value.currentTime
         checkInterlude(currentTime)
         checkCountdown(currentTime)
-        
+
         // Check Segment Play limit
         if (playUntilTime.value !== null) {
             if (currentTime >= playUntilTime.value) {
@@ -862,7 +888,7 @@ const checkLoop = () => {
                 return // Stop checking loop
             }
         }
-        
+
         if (loopA.value !== null && loopB.value !== null) {
             if (currentTime >= loopB.value) {
                 audioRef.value.currentTime = loopA.value
@@ -885,14 +911,14 @@ onBeforeUnmount(() => {
 const updatePlayingLine = () => {
     if (!audioRef.value || !syncData.value.length) return
     const currentTime = audioRef.value.currentTime
-    
+
     const index = syncData.value.findIndex(item => {
         if (item.start !== null && item.end !== null) {
             return currentTime >= item.start && currentTime <= item.end
         }
         return false
     })
-    
+
     playingLineIndex.value = index
 }
 
@@ -920,9 +946,9 @@ watch(currentTrackType, () => {
     // Maintain playback position when switching tracks
     const currentTime = audioRef.value ? audioRef.value.currentTime : 0
     const wasPlaying = audioRef.value ? !audioRef.value.paused : false
-    
+
     loadSyncData()
-    
+
     // Wait for DOM update
     setTimeout(() => {
         if (audioRef.value) {
@@ -1150,8 +1176,8 @@ onMounted(() => {
 .sheet-text-content:hover .sheet-toolbar {
     opacity: 1;
 }
-.sheet-text-content :deep(h1), 
-.sheet-text-content :deep(h2), 
+.sheet-text-content :deep(h1),
+.sheet-text-content :deep(h2),
 .sheet-text-content :deep(h3) {
     margin-top: 1.5em;
     margin-bottom: 0.8em;
@@ -1161,7 +1187,7 @@ onMounted(() => {
 .sheet-text-content :deep(p) {
     margin-bottom: 1.2em;
 }
-.sheet-text-content :deep(ul), 
+.sheet-text-content :deep(ul),
 .sheet-text-content :deep(ol) {
     padding-left: 25px;
     margin-bottom: 1.2em;

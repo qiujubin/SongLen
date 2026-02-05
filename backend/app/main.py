@@ -6,6 +6,8 @@ from typing import List, Optional
 import shutil
 import os
 import uuid
+import requests
+import re
 from . import models, schemas, database
 
 models.Base.metadata.create_all(bind=database.engine)
@@ -30,20 +32,20 @@ app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 def save_upload_file(upload_file: Optional[UploadFile], sub_dir: str) -> Optional[str]:
     if not upload_file or not upload_file.filename:
         return None
-    
+
     # Create sub_dir if not exists
     target_dir = os.path.join(STATIC_DIR, sub_dir)
     if not os.path.exists(target_dir):
         os.makedirs(target_dir)
-        
+
     # Generate unique filename
     file_ext = os.path.splitext(upload_file.filename)[1]
     filename = f"{uuid.uuid4()}{file_ext}"
     file_path = os.path.join(target_dir, filename)
-    
+
     with open(file_path, "wb") as buffer:
         shutil.copyfileobj(upload_file.file, buffer)
-        
+
     # Return relative path for URL
     return f"{sub_dir}/{filename}"
 
@@ -66,14 +68,14 @@ def delete_playlist(id: int, db: Session = Depends(database.get_db)):
     playlist = db.query(models.Playlist).filter(models.Playlist.id == id).first()
     if not playlist:
         raise HTTPException(status_code=404, detail="Playlist not found")
-    
+
     if playlist.is_default:
         raise HTTPException(status_code=400, detail="Cannot delete default playlist")
-    
+
     # Find default playlist to move scores to
     # Logic: The default playlist with the largest ID (as per requirement)
     default_playlist = db.query(models.Playlist).filter(models.Playlist.is_default == True).order_by(models.Playlist.id.desc()).first()
-    
+
     if not default_playlist:
         # If no default playlist exists, create one? Or prevent deletion?
         # Requirement says "ID 最大的 is_default=TRUE 的歌单为默认歌单"
@@ -90,7 +92,7 @@ def delete_playlist(id: int, db: Session = Depends(database.get_db)):
     scores = db.query(models.Score).filter(models.Score.playlist_id == id).all()
     for score in scores:
         score.playlist_id = default_playlist.id
-    
+
     db.delete(playlist)
     db.commit()
     return {"ok": True}
@@ -100,7 +102,7 @@ def update_playlist(id: int, playlist_update: schemas.PlaylistUpdate, db: Sessio
     playlist = db.query(models.Playlist).filter(models.Playlist.id == id).first()
     if not playlist:
         raise HTTPException(status_code=404, detail="Playlist not found")
-    
+
     playlist.name = playlist_update.name
     db.commit()
     db.refresh(playlist)
@@ -136,20 +138,20 @@ def create_score(
     # Handle files
     cover_path = save_upload_file(cover_file, "covers")
     sheet_path = save_upload_file(sheet_file, "sheets")
-    
+
     # Handle audio paths (File > URL)
     audio_backing_path = save_upload_file(audio_backing_file, "audios")
     if not audio_backing_path and audio_backing_url:
         audio_backing_path = audio_backing_url
-        
+
     audio_instrument_path = save_upload_file(audio_instrument_file, "audios")
     if not audio_instrument_path and audio_instrument_url:
         audio_instrument_path = audio_instrument_url
-        
+
     audio_original_path = save_upload_file(audio_original_file, "audios")
     if not audio_original_path and audio_original_url:
         audio_original_path = audio_original_url
-    
+
     db_score = models.Score(
         title=title,
         playlist_id=playlist_id,
@@ -175,7 +177,7 @@ def create_score(
 def batch_delete_scores(request: schemas.BatchDeleteRequest, db: Session = Depends(database.get_db)):
     if not request.score_ids:
         return {"ok": True, "count": 0}
-        
+
     # Delete scores
     # Use synchronize_session=False for efficiency
     count = db.query(models.Score).filter(models.Score.id.in_(request.score_ids)).delete(synchronize_session=False)
@@ -186,12 +188,12 @@ def batch_delete_scores(request: schemas.BatchDeleteRequest, db: Session = Depen
 def batch_move_scores(request: schemas.BatchMoveRequest, db: Session = Depends(database.get_db)):
     if not request.score_ids:
         return {"ok": True, "count": 0}
-    
+
     # Check target playlist exists
     target_playlist = db.query(models.Playlist).filter(models.Playlist.id == request.target_playlist_id).first()
     if not target_playlist:
         raise HTTPException(status_code=404, detail="Target playlist not found")
-        
+
     # Update scores
     count = db.query(models.Score).filter(models.Score.id.in_(request.score_ids)).update({models.Score.playlist_id: request.target_playlist_id}, synchronize_session=False)
     db.commit()
@@ -239,26 +241,26 @@ def update_score(
     if transcriber: score.transcriber = transcriber
     if sheet_type: score.sheet_type = sheet_type
     if sheet_text is not None: score.sheet_text = sheet_text # Allow empty string
-    
+
     if cover_file: score.cover_path = save_upload_file(cover_file, "covers")
     if sheet_file: score.sheet_path = save_upload_file(sheet_file, "sheets")
-    
+
     # Audio updates: File > URL > Existing
     if audio_backing_file:
         score.audio_backing_path = save_upload_file(audio_backing_file, "audios")
     elif audio_backing_url is not None:
         score.audio_backing_path = audio_backing_url
-        
+
     if audio_instrument_file:
         score.audio_instrument_path = save_upload_file(audio_instrument_file, "audios")
     elif audio_instrument_url is not None:
         score.audio_instrument_path = audio_instrument_url
-        
+
     if audio_original_file:
         score.audio_original_path = save_upload_file(audio_original_file, "audios")
     elif audio_original_url is not None:
         score.audio_original_path = audio_original_url
-    
+
     db.commit()
     db.refresh(score)
     return score
@@ -268,11 +270,11 @@ def update_score_sync(id: int, sync_data: schemas.ScoreSyncUpdate, db: Session =
     score = db.query(models.Score).filter(models.Score.id == id).first()
     if not score:
         raise HTTPException(status_code=404, detail="Score not found")
-    
+
     if sync_data.sync_original is not None: score.sync_original = sync_data.sync_original
     if sync_data.sync_backing is not None: score.sync_backing = sync_data.sync_backing
     if sync_data.sync_instrument is not None: score.sync_instrument = sync_data.sync_instrument
-    
+
     db.commit()
     db.refresh(score)
     return score
@@ -282,10 +284,10 @@ def delete_score(id: int, db: Session = Depends(database.get_db)):
     score = db.query(models.Score).filter(models.Score.id == id).first()
     if not score:
         raise HTTPException(status_code=404, detail="Score not found")
-    
-    # Optionally delete files from disk? 
+
+    # Optionally delete files from disk?
     # For now, let's keep them or implement cleanup later.
-    
+
     db.delete(score)
     db.commit()
     return {"ok": True}
@@ -295,8 +297,11 @@ def increment_view_count(id: int, db: Session = Depends(database.get_db)):
     score = db.query(models.Score).filter(models.Score.id == id).first()
     if not score:
         raise HTTPException(status_code=404, detail="Score not found")
-    
+
     score.view_count += 1
+    # 手动触发updated_at更新，确保"最近点击"排序正确工作
+    from datetime import datetime
+    score.updated_at = datetime.now()
     db.commit()
     return {"ok": True}
 

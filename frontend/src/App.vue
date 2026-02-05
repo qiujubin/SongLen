@@ -25,11 +25,11 @@
   </el-container>
 
   <el-dialog v-model="showAddDialog" title="新建歌单" width="400px" center destroy-on-close>
-    <el-input 
-      v-model="newPlaylistName" 
-      placeholder="请输入歌单名称" 
+    <el-input
+      v-model="newPlaylistName"
+      placeholder="请输入歌单名称"
       size="large"
-      @keyup.enter="createPlaylist" 
+      @keyup.enter="createPlaylist"
       prefix-icon="FolderAdd"
     />
     <template #footer>
@@ -43,12 +43,13 @@
 
 <script setup>
 import { ref, computed, onMounted } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { usePlaylistStore } from './stores/playlist'
 import { List, Plus, FolderAdd } from '@element-plus/icons-vue'
 
 const playlistStore = usePlaylistStore()
 const route = useRoute()
+const router = useRouter()
 const showAddDialog = ref(false)
 const newPlaylistName = ref('')
 
@@ -56,6 +57,16 @@ const activeMenu = computed(() => route.path)
 
 onMounted(async () => {
   await playlistStore.fetchPlaylists()
+
+  // 如果当前在根路径且有默认播放列表，自动跳转
+  if (route.path === '/') {
+    const defaultPlaylist = playlistStore.defaultPlaylist
+    if (defaultPlaylist) {
+      router.replace(`/playlists/${defaultPlaylist.id}`)
+    } else if (playlistStore.playlists.length > 0) {
+      router.replace(`/playlists/${playlistStore.playlists[0].id}`)
+    }
+  }
 })
 
 const createPlaylist = async () => {

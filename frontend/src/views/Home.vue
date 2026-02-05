@@ -3,10 +3,10 @@
     <div class="header">
       <div class="title-section">
         <h2 class="page-title">{{ currentPlaylistName }}</h2>
-        <el-button 
-            v-if="currentPlaylist" 
-            link 
-            type="primary" 
+        <el-button
+            v-if="currentPlaylist"
+            link
+            type="primary"
             @click="editPlaylistName"
         >
             <el-icon :size="18"><EditPen /></el-icon>
@@ -14,17 +14,17 @@
         <span class="score-count">{{ scores.length }} 首简谱</span>
       </div>
       <div class="actions">
-        <el-input 
-            v-model="searchQuery" 
-            placeholder="搜索简谱..." 
+        <el-input
+            v-model="searchQuery"
+            placeholder="搜索简谱..."
             prefix-icon="Search"
             clearable
             style="width: 200px; margin-right: 12px;"
         />
-        <el-button 
-            :type="isBatchMode ? 'primary' : 'default'" 
-            plain 
-            size="large" 
+        <el-button
+            :type="isBatchMode ? 'primary' : 'default'"
+            plain
+            size="large"
             @click="toggleBatchMode"
             style="margin-right: 12px;"
         >
@@ -34,7 +34,7 @@
            <el-option label="按热度排序" value="view_count_desc" />
            <el-option label="最新创建" value="created_at_desc" />
            <el-option label="最早创建" value="created_at_asc" />
-           <el-option label="最近修改" value="updated_at_desc" />
+           <el-option label="最近点击" value="updated_at_desc" />
         </el-select>
         <el-button v-if="!isBatchMode" type="primary" size="large" @click="$router.push({ path: '/score/create', query: { playlistId: playlistId } })">
           <el-icon><Plus /></el-icon> 添加简谱
@@ -42,7 +42,7 @@
         <el-button v-if="!isBatchMode && currentPlaylist && !currentPlaylist.is_default" type="danger" plain size="large" @click="confirmDeletePlaylist">
           <el-icon><Delete /></el-icon> 删除歌单
         </el-button>
-        
+
         <div v-if="isBatchMode" class="batch-actions">
              <el-button type="warning" :disabled="selectedScoreIds.length === 0" @click="openMoveDialog">
                  移动到...
@@ -54,13 +54,13 @@
         </div>
       </div>
     </div>
-    
+
     <el-empty v-if="scores.length === 0" description="暂无简谱，快去添加吧！" :image-size="200" />
-    
+
     <div class="score-grid" v-else>
-      <div 
-        v-for="score in sortedScores" 
-        :key="score.id" 
+      <div
+        v-for="score in sortedScores"
+        :key="score.id"
         class="score-card-wrapper"
         @click="handleCardClick(score)"
       >
@@ -85,23 +85,23 @@
           <div class="card-content">
             <h3 class="title" :title="score.title">{{ score.title }}</h3>
             <div class="meta">
-               <span class="view-count"><el-icon><View /></el-icon> {{ score.view_count }} 次练习</span>
+               <span class="view-count"><el-icon><View /></el-icon> {{ score.view_count }} 次点击</span>
             </div>
           </div>
         </el-card>
       </div>
     </div>
-    
+
     <!-- Move Dialog -->
     <el-dialog v-model="showMoveDialog" title="移动到其他歌单" width="400px">
         <el-form>
             <el-form-item label="选择目标歌单">
                 <el-select v-model="targetPlaylistId" placeholder="请选择">
-                    <el-option 
-                        v-for="pl in playlistStore.playlists" 
-                        :key="pl.id" 
-                        :label="pl.name" 
-                        :value="pl.id" 
+                    <el-option
+                        v-for="pl in playlistStore.playlists"
+                        :key="pl.id"
+                        :label="pl.name"
+                        :value="pl.id"
                         :disabled="pl.id == playlistId"
                     />
                 </el-select>
@@ -130,9 +130,15 @@ const router = useRouter()
 const playlistStore = usePlaylistStore()
 
 const scores = ref([])
-const searchQuery = ref('')
-const sortOrder = ref('created_at_desc')
-const playlistId = computed(() => route.params.id)
+const searchQuery = ref(localStorage.getItem('songlen_search_query') || '')
+const sortOrder = ref(localStorage.getItem('songlen_sort_order') || 'created_at_desc')
+const playlistId = computed(() => {
+  // 如果是根路径，返回null，让组件处理重定向
+  if (route.path === '/') {
+    return null
+  }
+  return route.params.id
+})
 
 // Batch Mode State
 const isBatchMode = ref(false)
@@ -194,7 +200,7 @@ const confirmBatchMove = async () => {
         return
     }
     try {
-        const res = await api.post('/scores/batch/move', { 
+        const res = await api.post('/scores/batch/move', {
             score_ids: selectedScoreIds.value,
             target_playlist_id: targetPlaylistId.value
         })
@@ -233,12 +239,12 @@ const currentPlaylist = computed(() => {
 
 const sortedScores = computed(() => {
     let list = [...scores.value]
-    
+
     // Filter by search query
     if (searchQuery.value) {
         const query = searchQuery.value.toLowerCase()
-        list = list.filter(score => 
-            score.title.toLowerCase().includes(query) || 
+        list = list.filter(score =>
+            score.title.toLowerCase().includes(query) ||
             (score.singer && score.singer.toLowerCase().includes(query)) ||
             (score.composer && score.composer.toLowerCase().includes(query))
         )
@@ -314,6 +320,30 @@ const confirmDeletePlaylist = () => {
 watch(playlistId, () => {
     fetchScores()
 }, { immediate: true })
+
+// 监听排序方式变化，保存到localStorage
+watch(sortOrder, (newSortOrder) => {
+    localStorage.setItem('songlen_sort_order', newSortOrder)
+})
+
+// 监听搜索查询变化，保存到localStorage
+watch(searchQuery, (newSearchQuery) => {
+    localStorage.setItem('songlen_search_query', newSearchQuery)
+})
+
+// 处理根路径重定向到默认播放列表
+onMounted(async () => {
+  if (route.path === '/') {
+    await playlistStore.fetchPlaylists()
+    const defaultPlaylist = playlistStore.defaultPlaylist
+    if (defaultPlaylist) {
+      router.replace(`/playlists/${defaultPlaylist.id}`)
+    } else if (playlistStore.playlists.length > 0) {
+      // 如果没有默认播放列表但有其他播放列表，跳转到第一个
+      router.replace(`/playlists/${playlistStore.playlists[0].id}`)
+    }
+  }
+})
 
 </script>
 
