@@ -6,9 +6,8 @@ from typing import List, Optional
 import shutil
 import os
 import uuid
-import requests
 import re
-from . import models, schemas, database
+from . import models, schemas, database, cover_service
 
 models.Base.metadata.create_all(bind=database.engine)
 
@@ -397,219 +396,17 @@ def test_version():
 @app.get("/search/netease-cover")
 def search_netease_cover(song_name: str):
     """搜索网易云音乐封面"""
-    try:
-        # 网易云音乐搜索API (使用公开的搜索接口)
-        search_url = "https://music.163.com/api/search/get/web"
-        params = {
-            'csrf_token': '',
-            'hlpretag': '<span class="s-fc7">',
-            'hlposttag': '</span>',
-            'limit': 5,
-            'offset': 0,
-            's': song_name,
-            'type': 1,
-            'total': True
-        }
-
-        headers = {
-            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36',
-            'Referer': 'https://music.163.com/'
-        }
-
-        print(f"[DEBUG] 搜索歌曲: {song_name}")
-        response = requests.get(search_url, params=params, headers=headers, timeout=10)
-        print(f"[DEBUG] 搜索API状态码: {response.status_code}")
-
-        if response.status_code == 200:
-            data = response.json()
-            print(f"[DEBUG] API响应数据结构: {list(data.keys()) if data else 'None'}")
-
-            if data.get('result') and data['result'].get('songs'):
-                songs = data['result']['songs']
-                print(f"[DEBUG] 找到 {len(songs)} 首歌曲")
-                results = []
-
-                for i, song in enumerate(songs[:3]):  # 只返回前3个结果
-                    song_id = song.get('id', '')
-                    song_name_result = song.get('name', '')
-                    album = song.get('album', {})
-
-                    print(f"[DEBUG] 歌曲 {i+1}: {song_name_result} (ID: {song_id})")
-
-                    # 使用歌曲详情API获取封面
-                    cover_url = ''
-                    if song_id:
-                        try:
-                            detail_url = f"https://music.163.com/api/song/detail/?id={song_id}&ids=[{song_id}]"
-                            detail_response = requests.get(detail_url, headers=headers, timeout=10)
-                            print(f"[DEBUG] 歌曲详情API状态码: {detail_response.status_code}")
-
-                            if detail_response.status_code == 200:
-                                detail_data = detail_response.json()
-                                detail_songs = detail_data.get('songs', [])
-                                if detail_songs:
-                                    detail_album = detail_songs[0].get('album', {})
-                                    pic_url = detail_album.get('picUrl', '')
-                                    if pic_url:
-                                        # 处理图片URL，移除参数获取原图，并确保使用HTTPS
-                                        pic_url = pic_url.split('?')[0]
-                                        if pic_url.startswith('http://'):
-                                            pic_url = pic_url.replace('http://', 'https://')
-                                        cover_url = pic_url
-                                        print(f"[DEBUG] 获取到封面URL: {cover_url}")
-                                    else:
-                                        print(f"[DEBUG] 歌曲详情API未返回封面URL")
-                        except Exception as e:
-                            print(f"[DEBUG] 获取歌曲详情失败: {str(e)}")
-
-                    # 添加结果
-                    if song_name_result:
-                        song_info = {
-                            'song_name': song_name_result,
-                            'artist': ', '.join([artist.get('name', '') for artist in song.get('artists', [])]),
-                            'album': album.get('name', ''),
-                            'cover_url': cover_url,
-                            'song_id': song_id,
-                            'album_id': album.get('id', ''),
-                            'netease_url': f"https://music.163.com/#/song?id={song_id}" if song_id else ''
-                        }
-                        results.append(song_info)
-
-                print(f"[DEBUG] 返回 {len(results)} 个结果")
-
-                # 统计有效封面数量
-                valid_covers = [r for r in results if r['cover_url']]
-                if len(valid_covers) > 0:
-                    message = f"找到 {len(results)} 首相关歌曲，其中 {len(valid_covers)} 首有封面图片。"
-                else:
-                    message = f"找到 {len(results)} 首相关歌曲，但未能获取到封面图片。您可以手动输入封面URL。"
-
-                return {
-                    "success": True,
-                    "results": results,
-                    "message": message,
-                    "has_covers": len(valid_covers) > 0
-                }
-            else:
-                print("[DEBUG] API响应中没有找到歌曲数据")
-                return {"success": False, "message": "未找到相关歌曲"}
-        else:
-            print(f"[DEBUG] 搜索API请求失败，状态码: {response.status_code}")
-            return {"success": False, "message": "搜索请求失败"}
-
-    except requests.RequestException as e:
-        print(f"[DEBUG] 网络请求异常: {str(e)}")
-        return {"success": False, "message": f"网络请求错误: {str(e)}"}
-    except Exception as e:
-        print(f"[DEBUG] 其他异常: {str(e)}")
-        return {"success": False, "message": f"搜索失败: {str(e)}"}
+    return cover_service.search_netease_cover(song_name)
 
 @app.get("/debug/netease-search")
 def debug_netease_search(song_name: str):
     """调试网易云音乐搜索API，查看原始数据结构"""
-    try:
-        search_url = "https://music.163.com/api/search/get/web"
-        params = {
-            'csrf_token': '',
-            'hlpretag': '<span class="s-fc7">',
-            'hlposttag': '</span>',
-            'limit': 1,
-            'offset': 0,
-            's': song_name,
-            'type': 1,
-            'total': True
-        }
-
-        headers = {
-            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36',
-            'Referer': 'https://music.163.com/'
-        }
-
-        response = requests.get(search_url, params=params, headers=headers, timeout=10)
-
-        if response.status_code == 200:
-            return response.json()
-        else:
-            return {"error": f"HTTP {response.status_code}"}
-
-    except Exception as e:
-        return {"error": str(e)}
+    return cover_service.debug_netease_search(song_name)
 
 @app.post("/download-cover")
 def download_cover(request: dict):
     """下载网易云音乐封面到本地"""
-    try:
-        cover_url = request.get('cover_url')
-        print(f"[DEBUG] 接收到封面URL: {cover_url}")
-
-        if not cover_url or cover_url.strip() == '':
-            return {"success": False, "message": "该歌曲没有可用的封面图片"}
-
-        headers = {
-            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36',
-            'Referer': 'https://music.163.com/'
-        }
-
-        print(f"[DEBUG] 开始下载图片: {cover_url}")
-        response = requests.get(cover_url, headers=headers, timeout=30)
-        print(f"[DEBUG] 图片请求状态码: {response.status_code}")
-
-        if response.status_code == 200:
-            # 检查响应内容类型
-            content_type = response.headers.get('content-type', '')
-            print(f"[DEBUG] 响应内容类型: {content_type}")
-
-            if not content_type.startswith('image/'):
-                print(f"[DEBUG] 响应不是图片类型: {content_type}")
-                return {"success": False, "message": "获取的内容不是有效的图片"}
-
-            # 创建covers目录
-            covers_dir = os.path.join(STATIC_DIR, "covers")
-            if not os.path.exists(covers_dir):
-                os.makedirs(covers_dir)
-                print(f"[DEBUG] 创建目录: {covers_dir}")
-
-            # 生成唯一文件名
-            file_ext = ".jpg"  # 网易云的图片通常是jpg格式
-            filename = f"{uuid.uuid4()}{file_ext}"
-            file_path = os.path.join(covers_dir, filename)
-            print(f"[DEBUG] 保存文件路径: {file_path}")
-
-            # 保存文件
-            with open(file_path, "wb") as f:
-                f.write(response.content)
-
-            print(f"[DEBUG] 文件保存成功，大小: {len(response.content)} bytes")
-
-            # 返回相对路径
-            result = {"success": True, "cover_path": f"covers/{filename}"}
-            print(f"[DEBUG] 返回结果: {result}")
-            return result
-        else:
-            print(f"[DEBUG] 图片下载失败，状态码: {response.status_code}")
-            return {"success": False, "message": f"下载图片失败，状态码: {response.status_code}"}
-
-    except requests.RequestException as e:
-        print(f"[DEBUG] 网络请求异常: {str(e)}")
-
-        # 提供更具体的错误消息
-        error_message = "下载失败，请稍后重试"
-
-        if isinstance(e, requests.exceptions.Timeout):
-            error_message = "下载超时，请稍后重试"
-        elif isinstance(e, requests.exceptions.ConnectionError):
-            error_message = "网络连接失败，请检查网络连接"
-        elif isinstance(e, requests.exceptions.HTTPError):
-            error_message = "封面资源访问失败，请尝试其他封面"
-        elif isinstance(e, requests.exceptions.RequestException):
-            error_message = "网络请求失败，请稍后重试"
-
-        return {"success": False, "message": error_message}
-    except OSError as e:
-        print(f"[DEBUG] 文件系统错误: {str(e)}")
-        return {"success": False, "message": "文件保存失败，请检查磁盘空间"}
-    except Exception as e:
-        print(f"[DEBUG] 其他异常: {str(e)}")
-        return {"success": False, "message": "保存失败，请稍后重试"}
+    cover_url = request.get('cover_url')
+    return cover_service.download_cover_from_url(cover_url, STATIC_DIR)
 
 
